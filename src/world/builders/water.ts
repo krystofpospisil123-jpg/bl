@@ -31,7 +31,7 @@ function groundRoads(data: ChunkData) {
   const out: { pts: number[]; r: number; b: [number, number, number, number] }[] = [];
   for (const rd of data.roads) {
     if (rd.bridge || rd.tunnel || /^(footway|path|steps|cycleway|pedestrian|bridleway|platform)$/.test(rd.kind)) continue;
-    const r = rd.w / 2 + 0.8;
+    const r = rd.w / 2 + 2.5;
     let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
     for (let i = 0; i < rd.pts.length; i += 2) { a = Math.min(a, rd.pts[i]); c = Math.max(c, rd.pts[i]); b = Math.min(b, rd.pts[i + 1]); d = Math.max(d, rd.pts[i + 1]); }
     out.push({ pts: rd.pts, r, b: [a - r, b - r, c + r, d + r] });
