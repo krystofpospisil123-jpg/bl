@@ -106,10 +106,40 @@ export class Minimap {
     document.body.append(this.canvas, this.big);
   }
 
+  /** Names of towns and villages for the big map. */
+  places: { name: string; x: number; z: number }[] = [];
+  private hasBase = false;
+
+  private drawPlaces(c: CanvasRenderingContext2D, cx: number, cz: number, k: number, ui: number) {
+    const BIG = /^(Blansko|Jedovnice|Kuničky)$/;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.lineJoin = 'round';
+    for (const p of this.places) {
+      const big = BIG.test(p.name);
+      // Zoomed far out only the main places; zoomed in everything.
+      if (!big && k < 0.12) continue;
+      const x = (p.x - cx) * k, y = (p.z - cz) * k;
+      if (Math.abs(x) > c.canvas.width || Math.abs(y) > c.canvas.height) continue;
+      c.font = `${big ? 800 : 600} ${(big ? 17 : 12) * ui}px system-ui, sans-serif`;
+      c.lineWidth = 4 * ui;
+      c.strokeStyle = 'rgba(10, 16, 18, 0.9)';
+      c.strokeText(p.name, x, y);
+      c.fillStyle = big ? '#ffffff' : '#c9d3d6';
+      c.fillText(p.name, x, y);
+    }
+  }
+
+  /** The pre-painted ground of the whole map (minimap.jpg): replaces chunk-by-chunk painting. */
+  setBase(img: ImageBitmap) {
+    this.ground.getContext('2d')!.drawImage(img, 0, 0, this.cw, this.ch);
+    this.hasBase = true;
+  }
+
   /** Paints a loaded chunk's land use, water and buildings into the ground layer. */
   paintChunk(data: ChunkData) {
     const key = `${data.cx},${data.cz}`;
-    if (this.painted.has(key)) return;
+    if (this.hasBase || this.painted.has(key)) return;
     this.painted.add(key);
     const g = this.ground.getContext('2d')!;
     const s = this.scale, ox = this.ox, oz = this.oz;
@@ -494,6 +524,7 @@ export class Minimap {
     c.translate(W / 2, H / 2);
     this.drawLayers(c, cx, cz, k);
     this.drawRoute(c, cx, cz, k, 5 * ui);
+    this.drawPlaces(c, cx, cz, k, ui);
     const L = this.last;
     const at = (x: number, z: number): [number, number] => [(x - cx) * k, (z - cz) * k];
     if (L) {

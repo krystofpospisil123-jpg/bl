@@ -235,6 +235,18 @@ export class Game {
     }).finally(() => (this.modelsReady = true));
     Promise.all([world.loadGroundPhoto().catch(() => null), models]).then(([photo]) => {
       if (photo) this.chunks.painter.setPhoto(photo.bitmap, photo.step, photo.minX, photo.minZ);
+      if (photo) {
+        // Distant terrain wears the same aerial photo (instead of flat green).
+        const t = new THREE.Texture(photo.bitmap);
+        t.flipY = false;
+        t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = 4;
+        t.needsUpdate = true;
+        mats.overview.vertexColors = false;
+        mats.overview.map = t;
+        mats.overview.color.setScalar(0.8);
+        mats.overview.needsUpdate = true;
+      }
       this.chunks.paused = false;
     });
     world.loadOverview().then((o) => {
@@ -319,6 +331,8 @@ export class Game {
       this.scene.add(this.interior.group, this.club.group, this.bowling.group, this.bowling.world, this.dealer.group, this.privat.group, this.pickups.group);
       this.minimap = new Minimap(graphs, world.manifest.bounds, this.touch ? 104 : 165);
       this.nav = new Navigation(graphs.drive);
+      this.minimap.places = world.manifest.pois.filter((p) => p.kind === 'place' && p.name).map((p) => ({ name: p.name!, x: p.x, z: p.z }));
+      world.loadImage('minimap.jpg').then((img) => this.minimap?.setBase(img)).catch(() => {});
       for (const d of this.chunks.loadedData()) this.minimap.paintChunk(d);
       this.chunks.onChunkData = (d) => this.minimap?.paintChunk(d);
       this.minimap.onWaypoint = (p) => {

@@ -124,12 +124,18 @@ function scaleSky(sky: Sky) {
  * Coarse terrain for the whole area (20 m grid) plus an apron beyond the edges, drawn
  * slightly below the detailed chunks so it only shows where chunks are not loaded.
  */
+/** Extent covered by the ground photo / overview in metres. */
+const maxX0 = (o: Overview) => o.photoW ?? (o.width - 1) * o.step;
+const maxZ0 = (o: Overview) => o.photoH ?? (o.height - 1) * o.step;
+
 export function buildOverviewMesh(m: Manifest, o: Overview, material: THREE.Material): THREE.Mesh {
   const W = o.width, Hn = o.height;
   const apron = 4000;
   const rw = W + 2, rh = Hn + 2;
   const pos = new Float32Array(rw * rh * 3);
   const col = new Float32Array(rw * rh * 3);
+  const uv = new Float32Array(rw * rh * 2);
+  const spanX = maxX0(o), spanZ = maxZ0(o);
   const c = new THREE.Color();
   const { min, max } = m.elevation;
   const at = (i: number, j: number) => o.heights[Math.min(Hn - 1, Math.max(0, j)) * W + Math.min(W - 1, Math.max(0, i))];
@@ -149,6 +155,7 @@ export function buildOverviewMesh(m: Manifest, o: Overview, material: THREE.Mate
       const t = (h - min) / (max - min);
       c.setRGB(0.22 + 0.06 * t, 0.3 - 0.04 * t, 0.15);
       col.set([c.r, c.g, c.b], k);
+      uv.set([Math.min(1, Math.max(0, (x - o.minX) / spanX)), Math.min(1, Math.max(0, (z - o.minZ) / spanZ))], (j * rw + i) * 2);
     }
   const idx: number[] = [];
   for (let j = 0; j < rh - 1; j++)
@@ -159,6 +166,7 @@ export function buildOverviewMesh(m: Manifest, o: Overview, material: THREE.Mate
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   g.setIndex(idx);
   g.computeVertexNormals();
   const mesh = new THREE.Mesh(g, material);

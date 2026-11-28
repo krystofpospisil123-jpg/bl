@@ -12,7 +12,7 @@ export interface LoadedChunk {
 }
 
 /** Coarse heightmap of the whole area (row 0 = minZ edge). */
-export interface Overview { heights: Float32Array; width: number; height: number; step: number; minX: number; minZ: number }
+export interface Overview { heights: Float32Array; width: number; height: number; step: number; minX: number; minZ: number; photoW?: number; photoH?: number }
 
 export class WorldData {
   private cache = new Map<string, Promise<LoadedChunk>>();
@@ -45,7 +45,8 @@ export class WorldData {
   async loadOverview(): Promise<Overview> {
     const { file, width, height, step } = this.manifest.overview;
     const b = this.manifest.bounds;
-    return { heights: await this.fetchHeights(file), width, height, step, minX: b.minX, minZ: b.minZ };
+    const g = this.manifest.groundPhoto;
+    return { heights: await this.fetchHeights(file), width, height, step, minX: b.minX, minZ: b.minZ, photoW: g ? g.width * g.step : undefined, photoH: g ? g.height * g.step : undefined };
   }
 
   /** Whole-area orthophoto used under the ground cover (null if the data has none). */

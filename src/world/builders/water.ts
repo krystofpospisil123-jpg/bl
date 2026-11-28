@@ -26,8 +26,34 @@ function walk(pl: Polyline, rect: Rect, maxStep: number, emit: (ax: number, az: 
   }
 }
 
+/** Roads that run on the ground (not bridges or tunnels): water must never cover them. */
+function groundRoads(data: ChunkData) {
+  const out: { pts: number[]; r: number; b: [number, number, number, number] }[] = [];
+  for (const rd of data.roads) {
+    if (rd.bridge || rd.tunnel || /^(footway|path|steps|cycleway|pedestrian|bridleway|platform)$/.test(rd.kind)) continue;
+    const r = rd.w / 2 + 0.8;
+    let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+    for (let i = 0; i < rd.pts.length; i += 2) { a = Math.min(a, rd.pts[i]); c = Math.max(c, rd.pts[i]); b = Math.min(b, rd.pts[i + 1]); d = Math.max(d, rd.pts[i + 1]); }
+    out.push({ pts: rd.pts, r, b: [a - r, b - r, c + r, d + r] });
+  }
+  return out;
+}
+
 export function buildWaterGeometry(data: ChunkData, rect: Rect, heights: HeightField): THREE.BufferGeometry | null {
   const pos: number[] = [];
+  const roads = groundRoads(data);
+  const onRoad = (x: number, z: number, extra = 0): boolean => {
+    for (const rd of roads) {
+      if (x < rd.b[0] - extra || x > rd.b[2] + extra || z < rd.b[1] - extra || z > rd.b[3] + extra) continue;
+      const p = rd.pts, lim = rd.r + extra;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2));
+        if (Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) < lim) return true;
+      }
+    }
+    return false;
+  };
   const quad = (ax: number, az: number, bx: number, bz: number, w: number, ya: number, yb: number) => {
     const dx = bx - ax, dz = bz - az;
     const len = Math.hypot(dx, dz) || 1;
@@ -41,13 +67,37 @@ export function buildWaterGeometry(data: ChunkData, rect: Rect, heights: HeightF
   };
   for (const w of data.waterways) {
     if (w.tunnel) continue;
-    walk(w, rect, 4, (ax, az, bx, bz) => quad(ax, az, bx, bz, w.w, heights.sample(ax, az) + 0.12, heights.sample(bx, bz) + 0.12));
+    walk(w, rect, 4, (ax, az, bx, bz) => !onRoad((ax + bx) / 2, (az + bz) / 2, w.w / 2) && quad(ax, az, bx, bz, w.w, heights.sample(ax, az) + 0.12, heights.sample(bx, bz) + 0.12));
   }
   // Ponds and riverbank polygons, draped per vertex.
   for (const a of data.water) {
     const contour = toVec2(a.rings[0]);
     const holes = a.rings.slice(1).map(toVec2);
     const all = contour.concat(...holes);
+    let bx0 = Infinity, bz0 = Infinity, bx1 = -Infinity, bz1 = -Infinity;
+    for (const p of contour) { bx0 = Math.min(bx0, p.x); bx1 = Math.max(bx1, p.x); bz0 = Math.min(bz0, p.y); bz1 = Math.max(bz1, p.y); }
+    if (roads.some((rd) => rd.b[0] < bx1 && rd.b[2] > bx0 && rd.b[1] < bz1 && rd.b[3] > bz0)) {
+      // A road crosses or borders this water: fill it in small cells and leave the road free.
+      const cell = Math.max(2, Math.sqrt(((bx1 - bx0) * (bz1 - bz0)) / 30000));
+      const inside = (x: number, z: number) => {
+        let ins = false;
+        for (const ring of a.rings) {
+          for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+            if (ring[i + 1] > z !== ring[j + 1] > z && x < ((ring[j] - ring[i]) * (z - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) ins = !ins;
+          }
+        }
+        return ins;
+      };
+      const y = (x: number, z: number) => heights.sample(x, z) + 0.1;
+      for (let x = bx0; x < bx1; x += cell) for (let z = bz0; z < bz1; z += cell) {
+        const mx = x + cell / 2, mz = z + cell / 2;
+        if (!inside(mx, mz) || onRoad(mx, mz, cell * 0.35)) continue;
+        const A = [x, y(x, z), z], B = [x + cell, y(x + cell, z), z], C = [x + cell, y(x + cell, z + cell), z + cell], D = [x, y(x, z + cell), z + cell];
+        pushUp(pos, A, D, C);
+        pushUp(pos, A, C, B);
+      }
+      continue;
+    }
     for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       const v = (p: THREE.Vector2) => [p.x, heights.sample(p.x, p.y) + 0.1, p.y];
       pushUp(pos, v(all[i]), v(all[j]), v(all[k]));
