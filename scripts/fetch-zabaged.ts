@@ -260,7 +260,7 @@ async function main() {
     if (String(f.attributes.typtoku_p ?? '').includes('podzemní')) return; // the karst rivers underground
     addLines(93, f, named({ waterway: /svitava/i.test(String(f.attributes.jmeno ?? '')) ? 'river' : 'stream' }, f.attributes.jmeno));
   });
-  await step('vodní plochy', 132, 'jmeno,typ_vp_p', (f) => addPolygon(132, f, named({ natural: 'water', water: /rybník/.test(String(f.attributes.typ_vp_p ?? '')) ? 'pond' : 'lake' }, f.attributes.jmeno)));
+  await step('vodní plochy', 132, 'jmeno,typ_vp_p', (f) => String(f.attributes.typ_vp_p ?? '').includes('ostatní') ? undefined : addPolygon(132, f, named({ natural: 'water', water: /rybník/.test(String(f.attributes.typ_vp_p ?? '')) ? 'pond' : 'lake' }, f.attributes.jmeno)));
 
   // Land cover (simplified to ~1 m: the polygons are huge).
   const s = 0.00001;

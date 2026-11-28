@@ -1,7 +1,7 @@
 {
  "version": 1,
  "name": "Blansko: Open World",
- "generated": "2026-11-27T10:54:37.449Z",
+ "generated": "2026-11-28T20:05:38.659Z",
  "origin": {
   "lat": 49.3628,
   "lon": 16.6448
@@ -290,7 +290,7 @@
    "counts": {
     "buildings": 0,
     "roads": 4,
-    "trees": 832
+    "trees": 835
    }
   },
   {
@@ -1489,7 +1489,7 @@
    "counts": {
     "buildings": 15,
     "roads": 2,
-    "trees": 397
+    "trees": 398
    }
   },
   {
@@ -1654,7 +1654,7 @@
    "counts": {
     "buildings": 39,
     "roads": 16,
-    "trees": 435
+    "trees": 436
    }
   },
   {
@@ -1973,7 +1973,7 @@
    "counts": {
     "buildings": 11,
     "roads": 12,
-    "trees": 124
+    "trees": 125
    }
   },
   {
@@ -2457,7 +2457,7 @@
    "counts": {
     "buildings": 11,
     "roads": 2,
-    "trees": 180
+    "trees": 181
    }
   },
   {
@@ -3942,7 +3942,7 @@
    "counts": {
     "buildings": 6,
     "roads": 2,
-    "trees": 537
+    "trees": 538
    }
   },
   {
@@ -4140,7 +4140,7 @@
    "counts": {
     "buildings": 1,
     "roads": 3,
-    "trees": 1132
+    "trees": 1138
    }
   },
   {
@@ -6560,7 +6560,7 @@
    "counts": {
     "buildings": 34,
     "roads": 13,
-    "trees": 216
+    "trees": 217
    }
   },
   {
@@ -7352,7 +7352,7 @@
    "counts": {
     "buildings": 9,
     "roads": 10,
-    "trees": 189
+    "trees": 190
    }
   },
   {
@@ -7803,7 +7803,7 @@
    "counts": {
     "buildings": 41,
     "roads": 7,
-    "trees": 114
+    "trees": 116
    }
   },
   {
@@ -7913,7 +7913,7 @@
    "counts": {
     "buildings": 48,
     "roads": 19,
-    "trees": 274
+    "trees": 277
    }
   },
   {
@@ -8298,7 +8298,7 @@
    "counts": {
     "buildings": 10,
     "roads": 9,
-    "trees": 134
+    "trees": 136
    }
   },
   {
@@ -10311,7 +10311,7 @@
    "counts": {
     "buildings": 0,
     "roads": 1,
-    "trees": 932
+    "trees": 933
    }
   },
   {
@@ -10322,7 +10322,7 @@
    "counts": {
     "buildings": 0,
     "roads": 1,
-    "trees": 1294
+    "trees": 1295
    }
   },
   {
@@ -11686,7 +11686,7 @@
    "counts": {
     "buildings": 1,
     "roads": 8,
-    "trees": 91
+    "trees": 93
    }
   },
   {
@@ -14612,7 +14612,7 @@
    "counts": {
     "buildings": 15,
     "roads": 16,
-    "trees": 39
+    "trees": 40
    }
   },
   {
@@ -15250,7 +15250,7 @@
    "counts": {
     "buildings": 0,
     "roads": 4,
-    "trees": 1301
+    "trees": 1302
    }
   },
   {
@@ -15272,7 +15272,7 @@
    "counts": {
     "buildings": 8,
     "roads": 3,
-    "trees": 12
+    "trees": 13
    }
   },
   {
@@ -15833,7 +15833,7 @@
    "counts": {
     "buildings": 0,
     "roads": 3,
-    "trees": 1412
+    "trees": 1413
    }
   },
   {
@@ -15844,7 +15844,7 @@
    "counts": {
     "buildings": 4,
     "roads": 4,
-    "trees": 1163
+    "trees": 1164
    }
   },
   {
@@ -16240,7 +16240,7 @@
    "counts": {
     "buildings": 28,
     "roads": 4,
-    "trees": 109
+    "trees": 110
    }
   },
   {
@@ -16295,7 +16295,7 @@
    "counts": {
     "buildings": 0,
     "roads": 2,
-    "trees": 1123
+    "trees": 1130
    }
   },
   {
@@ -16306,7 +16306,7 @@
    "counts": {
     "buildings": 0,
     "roads": 1,
-    "trees": 1220
+    "trees": 1221
    }
   },
   {
@@ -16768,7 +16768,7 @@
    "counts": {
     "buildings": 0,
     "roads": 2,
-    "trees": 1234
+    "trees": 1235
    }
   },
   {
@@ -17208,7 +17208,7 @@
    "counts": {
     "buildings": 0,
     "roads": 1,
-    "trees": 1305
+    "trees": 1310
    }
   },
   {
@@ -17219,7 +17219,7 @@
    "counts": {
     "buildings": 0,
     "roads": 1,
-    "trees": 1256
+    "trees": 1259
    }
   },
   {
@@ -17230,7 +17230,7 @@
    "counts": {
     "buildings": 1,
     "roads": 4,
-    "trees": 1124
+    "trees": 1129
    }
   },
   {
@@ -17241,7 +17241,7 @@
    "counts": {
     "buildings": 11,
     "roads": 5,
-    "trees": 860
+    "trees": 863
    }
   },
   {
@@ -17252,7 +17252,7 @@
    "counts": {
     "buildings": 1,
     "roads": 4,
-    "trees": 1030
+    "trees": 1036
    }
   },
   {
@@ -17692,7 +17692,7 @@
    "counts": {
     "buildings": 4,
     "roads": 1,
-    "trees": 963
+    "trees": 976
    }
   },
   {
@@ -17912,7 +17912,7 @@
    "counts": {
     "buildings": 23,
     "roads": 17,
-    "trees": 178
+    "trees": 196
    }
   },
   {
@@ -18143,7 +18143,7 @@
    "counts": {
     "buildings": 0,
     "roads": 4,
-    "trees": 1280
+    "trees": 1287
    }
   },
   {
@@ -18154,7 +18154,7 @@
    "counts": {
     "buildings": 1,
     "roads": 6,
-    "trees": 767
+    "trees": 773
    }
   },
   {
@@ -18165,7 +18165,7 @@
    "counts": {
     "buildings": 1,
     "roads": 4,
-    "trees": 1189
+    "trees": 1205
    }
   },
   {
@@ -18176,7 +18176,7 @@
    "counts": {
     "buildings": 6,
     "roads": 8,
-    "trees": 1002
+    "trees": 1010
    }
   },
   {
@@ -18396,7 +18396,7 @@
    "counts": {
     "buildings": 18,
     "roads": 13,
-    "trees": 155
+    "trees": 158
    }
   },
   {
@@ -18616,7 +18616,7 @@
    "counts": {
     "buildings": 5,
     "roads": 2,
-    "trees": 932
+    "trees": 933
    }
   },
   {
@@ -18649,7 +18649,7 @@
    "counts": {
     "buildings": 1,
     "roads": 1,
-    "trees": 1287
+    "trees": 1291
    }
   },
   {
@@ -18660,7 +18660,7 @@
    "counts": {
     "buildings": 0,
     "roads": 1,
-    "trees": 1261
+    "trees": 1263
    }
   },
   {
@@ -19111,7 +19111,7 @@
    "counts": {
     "buildings": 3,
     "roads": 0,
-    "trees": 1054
+    "trees": 1055
    }
   },
   {
@@ -19507,7 +19507,7 @@
    "counts": {
     "buildings": 1,
     "roads": 7,
-    "trees": 1106
+    "trees": 1109
    }
   },
   {
@@ -19518,7 +19518,7 @@
    "counts": {
     "buildings": 4,
     "roads": 8,
-    "trees": 823
+    "trees": 825
    }
   },
   {
@@ -19529,7 +19529,7 @@
    "counts": {
     "buildings": 5,
     "roads": 3,
-    "trees": 811
+    "trees": 814
    }
   },
   {
@@ -19540,7 +19540,7 @@
    "counts": {
     "buildings": 3,
     "roads": 3,
-    "trees": 761
+    "trees": 764
    }
   },
   {
@@ -19551,7 +19551,7 @@
    "counts": {
     "buildings": 3,
     "roads": 3,
-    "trees": 619
+    "trees": 623
    }
   },
   {
@@ -19562,7 +19562,7 @@
    "counts": {
     "buildings": 3,
     "roads": 3,
-    "trees": 556
+    "trees": 560
    }
   },
   {
@@ -19584,7 +19584,7 @@
    "counts": {
     "buildings": 13,
     "roads": 10,
-    "trees": 553
+    "trees": 556
    }
   },
   {
@@ -20926,7 +20926,7 @@
    "counts": {
     "buildings": 4,
     "roads": 5,
-    "trees": 541
+    "trees": 544
    }
   },
   {
@@ -21432,7 +21432,7 @@
    "counts": {
     "buildings": 4,
     "roads": 2,
-    "trees": 227
+    "trees": 228
    }
   },
   {
@@ -21740,7 +21740,7 @@
    "counts": {
     "buildings": 28,
     "roads": 15,
-    "trees": 213
+    "trees": 215
    }
   },
   {
@@ -22125,7 +22125,7 @@
    "counts": {
     "buildings": 6,
     "roads": 3,
-    "trees": 499
+    "trees": 504
    }
   },
   {
@@ -22862,7 +22862,7 @@
    "counts": {
     "buildings": 2,
     "roads": 2,
-    "trees": 1121
+    "trees": 1122
    }
   },
   {
@@ -23093,7 +23093,7 @@
    "counts": {
     "buildings": 39,
     "roads": 11,
-    "trees": 248
+    "trees": 256
    }
   },
   {
@@ -23335,7 +23335,7 @@
    "counts": {
     "buildings": 0,
     "roads": 3,
-    "trees": 918
+    "trees": 919
    }
   },
   {
