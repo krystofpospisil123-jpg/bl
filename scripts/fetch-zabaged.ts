@@ -265,6 +265,8 @@ async function main() {
   // Land cover (simplified to ~1 m: the polygons are huge).
   const s = 0.00001;
   await step('lesy', 142, 'fid_zbg', (f) => addPolygon(142, f, { natural: 'wood' }), s);
+  await step('lesy kategorizované', 144, 'fid_zbg', (f) => addPolygon(144, f, { natural: 'wood' }), s);
+  await step('kosodřevina', 141, 'fid_zbg', (f) => addPolygon(141, f, { natural: 'scrub' }), s);
   await step('křoviny', 140, 'fid_zbg', (f) => addPolygon(140, f, { natural: 'scrub' }), s);
   await step('sady a zahrady', 135, 'fid_zbg', (f) => addPolygon(135, f, { landuse: 'allotments' }), s);
   await step('orná půda', 138, 'fid_zbg', (f) => addPolygon(138, f, { landuse: 'farmland' }), s);
