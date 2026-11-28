@@ -54,6 +54,20 @@ export function paintGround(
     g.globalAlpha = 0.4;
   }
 
+  // Under the land-use tint: a verge along every drivable road, so the aerial photo's shadows and blur do not
+  // stain the ground right next to the asphalt.
+  if (photo) {
+    const roads = data.roads.filter((r) => !r.tunnel && !r.bridge);
+    g.globalAlpha = 0.85;
+    g.strokeStyle = '#587a40'; // between meadow and forest green
+    for (const r of roads) {
+      if (!PAVED_EDGE.has(r.kind) && r.kind !== 'tertiary' && r.kind !== 'track') continue;
+      g.lineWidth = r.w + (r.kind === 'track' ? 4 : 8);
+      g.stroke(linePath(r.pts));
+    }
+    g.globalAlpha = 1;
+  }
+
   // --- Land use
   const areas = data.areas.slice().sort((a, b) => AREA_ORDER.indexOf(a.kind) - AREA_ORDER.indexOf(b.kind));
   const PAVED = new Set(['parking', 'plaza', 'sport', 'railway']);
@@ -115,18 +129,6 @@ export function paintGround(
 
   // --- Roads: narrow first, then wide; curbs first, then surfaces, then markings.
   const roads = data.roads.filter((r) => !r.tunnel && !r.bridge).sort((a, b) => a.w - b.w);
-  // A mown verge along every drivable road, so the aerial photo's shadows and blur do not
-  // stain the ground right next to the asphalt.
-  if (photo) {
-    g.globalAlpha = 0.85;
-    g.strokeStyle = AREA_FILL.grass;
-    for (const r of roads) {
-      if (!PAVED_EDGE.has(r.kind) && r.kind !== 'tertiary' && r.kind !== 'track') continue;
-      g.lineWidth = r.w + (r.kind === 'track' ? 2 : 7);
-      g.stroke(linePath(r.pts));
-    }
-    g.globalAlpha = 1;
-  }
   for (const r of roads) {
     if (!PAVED_EDGE.has(r.kind)) continue;
     g.strokeStyle = '#8f8d88';
