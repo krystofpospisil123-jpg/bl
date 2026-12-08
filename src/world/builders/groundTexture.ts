@@ -3,7 +3,25 @@
 // Runs inside a Web Worker (OffscreenCanvas) as well as on the main thread.
 import { MarkKind, type ChunkData, type Polyline } from '../format.ts';
 import { parkingSlots } from '../parking.ts';
-import { createCanvas, makeNoiseCanvas, type AnyCanvas } from '../../render/noise.ts';
+import { createCanvas, makeNoiseCanvas, makeSpeckleCanvas, type AnyCanvas } from '../../render/noise.ts';
+
+/** Half size of the OpenStreetMap square (Blansko); outside it the aerial photo is coarse (3 m/px). */
+const OSM_HALF = 1500;
+
+/** Detail patterns per land cover (1 px = 25 cm, 256 px = 64 m tiles). */
+let patterns: Record<string, AnyCanvas> | null = null;
+function groundPatterns(): Record<string, AnyCanvas> {
+  if (patterns) return patterns;
+  const grass = makeSpeckleCanvas(256, 3, ['#86ad55', '#5f8a37', '#9cbc63', '#4f7a2e', '#a8b86a'], 2200, [1.5, 3.5]);
+  const forest = makeSpeckleCanvas(256, 5, ['#5a4528', '#6e5532', '#3f3420', '#4d5e2c', '#7a6038', '#36452a'], 2600, [1.2, 3]);
+  const field = makeSpeckleCanvas(256, 7, ['#8a7346', '#a08a55', '#6f5a36', '#b5a26a'], 1200, [1, 2.5], 32);
+  const scrub = makeSpeckleCanvas(256, 9, ['#4d6a30', '#6b8a3e', '#5a4a2c', '#3f5a28'], 2200, [1.5, 3.5]);
+  return (patterns = { grass, forest, field, scrub });
+}
+const PATTERN_OF: Record<string, string> = {
+  forest: 'forest', scrub: 'scrub', farmland: 'field', orchard: 'grass', allotments: 'grass', grass: 'grass', park: 'grass',
+  cemetery: 'grass', residential: 'grass',
+};
 
 const BASE = '#6f8f4a'; // meadow
 const AREA_FILL: Record<string, string> = {
@@ -43,12 +61,15 @@ export function paintGround(
 
   g.fillStyle = BASE;
   g.fillRect(minX, minZ, chunkSize, chunkSize);
+  // Outside Blansko the photo is coarse and blotchy: it only tints, painted land cover leads.
+  const cx = minX + chunkSize / 2, cz = minZ + chunkSize / 2;
+  const coarse = Math.abs(cx) > OSM_HALF || Math.abs(cz) > OSM_HALF;
   if (photo) {
     // Real colours of fields, meadows and woods from the aerial image.
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';
     // Partly transparent so dark tree canopies and shadows in the photo do not stain the ground.
-    g.globalAlpha = 0.65;
+    g.globalAlpha = coarse ? 0.3 : 0.65;
     g.drawImage(photo, minX - photoMargin, minZ - photoMargin, chunkSize + 2 * photoMargin, chunkSize + 2 * photoMargin);
     // Land-use colours only tint the photo, so its texture shows through.
     g.globalAlpha = 0.4;
@@ -72,11 +93,37 @@ export function paintGround(
   const areas = data.areas.slice().sort((a, b) => AREA_ORDER.indexOf(a.kind) - AREA_ORDER.indexOf(b.kind));
   const PAVED = new Set(['parking', 'plaza', 'sport', 'railway']);
   for (const a of areas) {
-    if (photo) g.globalAlpha = PAVED.has(a.kind) ? 0.92 : 0.4;
+    if (photo) g.globalAlpha = PAVED.has(a.kind) ? 0.92 : coarse ? 0.72 : 0.4;
     g.fillStyle = AREA_FILL[a.kind] ?? BASE;
     g.fill(ringsPath(a.rings), 'evenodd');
   }
   g.globalAlpha = 1;
+
+  // Fine detail: grass blades, forest litter, furrows – aligned to world coordinates.
+  if (s >= 1.5) {
+    const pt = groundPatterns();
+    const mk = (k: string) => {
+      const p = g.createPattern(pt[k] as CanvasImageSource, 'repeat');
+      p?.setTransform(new DOMMatrix().scale(0.25));
+      return p;
+    };
+    const grassP = mk('grass');
+    g.globalAlpha = coarse ? 0.55 : 0.3;
+    if (grassP) {
+      g.fillStyle = grassP;
+      g.fillRect(minX, minZ, chunkSize, chunkSize);
+    }
+    for (const a of areas) {
+      const k = PATTERN_OF[a.kind];
+      if (!k || k === 'grass') continue;
+      const p = mk(k);
+      if (!p) continue;
+      g.globalAlpha = coarse ? 0.7 : 0.4;
+      g.fillStyle = p;
+      g.fill(ringsPath(a.rings), 'evenodd');
+    }
+    g.globalAlpha = 1;
+  }
 
   // Large-scale tonal noise, aligned to world coordinates so it is seamless across chunks.
   noiseCanvas ??= makeNoiseCanvas(128, 7);
