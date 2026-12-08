@@ -1,3 +1,4 @@
+import { wetU } from './night.ts';
 // Shared materials and procedurally generated textures (no external assets).
 import * as THREE from 'three';
 import { useCarAttributes } from '../assets/models.ts';
@@ -72,11 +73,12 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
   const tex = detailTexture;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: tex };
+    shader.uniforms.uWet = wetU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D detailMap;\nvarying vec2 vWorldXZ;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D detailMap;\nuniform float uWet;\nvarying vec2 vWorldXZ;')
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
@@ -104,10 +106,14 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
         float patches = smoothstep(0.62, 0.66, patchN);
         float crackN = texture2D(detailMap, vWorldXZ / 9.0 + 0.11).r;
         float cracks = (1.0 - smoothstep(0.0, 0.012 + fwidth(crackN), abs(crackN - 0.5))) * fade;
-        diffuseColor.rgb *= 1.0 - asphalt * (0.18 * patches + 0.35 * cracks);`,
-      );
+        diffuseColor.rgb *= 1.0 - asphalt * (0.18 * patches + 0.35 * cracks);
+        // Rain: everything darker, asphalt a lot (puddles in the repair patches).
+        diffuseColor.rgb *= 1.0 - uWet * (0.12 + 0.3 * asphalt + 0.15 * asphalt * patches);`,
+      )
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor = mix(roughnessFactor, 0.12 + 0.2 * (1.0 - patches), uWet * asphalt);`);
   };
-  mat.customProgramCacheKey = () => 'ground-detail-v4';
+  mat.customProgramCacheKey = () => 'ground-detail-v5';
 }
 
 export class Materials {

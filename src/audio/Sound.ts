@@ -208,6 +208,47 @@ export class Sound {
     });
   }
 
+  private rain?: GainNode;
+
+  /** Rain hiss (filtered noise), 0..1. */
+  setRain(amount: number) {
+    const ctx = this.ctx;
+    if (!ctx || !this.noise || !this.master) return;
+    if (!this.rain) {
+      if (amount < 0.02) return;
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const f = ctx.createBiquadFilter();
+      f.type = 'highpass';
+      f.frequency.value = 900;
+      this.rain = ctx.createGain();
+      this.rain.gain.value = 0;
+      src.connect(f).connect(this.rain).connect(this.master);
+      src.start();
+    }
+    this.rain.gain.setTargetAtTime(amount * 0.12, ctx.currentTime, 0.5);
+  }
+
+  /** A distant rumble of thunder. */
+  thunder() {
+    const ctx = this.ctx;
+    if (!ctx || !this.noise || !this.master) return;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 160;
+    const g = ctx.createGain();
+    const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(0.9, t + 0.15);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 3.5);
+    src.connect(f).connect(g).connect(this.master);
+    src.start(t);
+    src.stop(t + 3.6);
+  }
+
   private clubTimer = 0;
   private clubStep = 0;
 

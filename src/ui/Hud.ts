@@ -49,6 +49,7 @@ export class Hud {
   private prompt: HTMLElement;
   private wanted: HTMLElement;
   private money: HTMLElement;
+  private clock = document.createElement('div');
   private ammo: HTMLElement;
   private health: HTMLElement;
   private healthFill: HTMLElement;
@@ -77,6 +78,7 @@ export class Hud {
     this.wanted.id = 'wanted';
     this.money = document.createElement('div');
     this.money.id = 'money';
+    this.clock.id = 'clock';
     this.ammo = document.createElement('div');
     this.ammo.id = 'ammo';
     this.health = document.createElement('div');
@@ -85,7 +87,7 @@ export class Hud {
     this.healthFill = this.health.querySelector('.fill')!;
     this.hurt = document.createElement('div');
     this.hurt.id = 'hurt';
-    document.body.append(this.speedo, this.prompt, this.wanted, this.money, this.ammo, this.health, this.hurt);
+    document.body.append(this.speedo, this.prompt, this.wanted, this.money, this.clock, this.ammo, this.health, this.hurt);
     window.addEventListener('keydown', (e) => {
       if (e.target instanceof HTMLInputElement) return;
       if (e.code === 'KeyM' && e.shiftKey) location.hash = 'mapa';
@@ -118,6 +120,10 @@ export class Hud {
     this.wanted.classList.toggle('flash', !!pol?.seen && level > 0);
     const money = formatKc(g.arsenal.money);
     if (this.money.textContent !== money) this.money.textContent = money;
+    const icons: Record<string, string> = { clear: g.dayNight.night > 0.5 ? '🌙' : '☀️', cloudy: '☁️', rain: '🌧️', storm: '⛈️', fog: '🌫️' };
+    const clock = `${icons[g.dayNight.weather]} ${g.dayNight.clock}`;
+    if (this.clock.textContent !== clock) this.clock.textContent = clock;
+    this.clock.hidden = g.mode === 'loading';
     this.money.hidden = g.mode === 'loading';
     const hp = Math.ceil(g.health);
     this.health.hidden = g.mode !== 'foot' && g.mode !== 'car';

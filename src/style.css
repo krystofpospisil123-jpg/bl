@@ -58,6 +58,8 @@ body.touch #hud { padding: 4px 8px; }
 #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
 #crosshair::after { top: 8px; left: 0; width: 18px; height: 2px; }
 #money { position: fixed; top: calc(52px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); font-size: 22px; font-weight: 700; color: #7fe08a; text-shadow: 0 1px 3px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+#clock { position: fixed; top: calc(24px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); font-size: 16px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; pointer-events: none; font-variant-numeric: tabular-nums; }
+body.menu-open #clock { visibility: hidden; }
 #health { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: 240px; height: 22px; background: rgba(20, 24, 30, 0.8); border-radius: 11px; overflow: hidden; pointer-events: none; }
 #health .fill { height: 100%; background: linear-gradient(#e0574f, #b8332c); transition: width 0.15s; }
 #health.low .fill { background: linear-gradient(#ff3b30, #c4160d); animation: hpblink 0.7s infinite alternate; }

@@ -8,6 +8,8 @@ import type { WorldData } from '../world/WorldData.ts';
 import { HeightField } from '../world/HeightField.ts';
 import { ChunkManager } from '../world/ChunkManager.ts';
 import { Materials, timeUniform } from '../render/materials.ts';
+import { DayNight, WEATHER_LABEL, type Weather } from '../render/DayNight.ts';
+import { NightLights } from '../render/NightLights.ts';
 import { Pipeline, QUALITY_LABEL } from '../render/Pipeline.ts';
 import { settings, saveSettings } from '../config.ts';
 import { Environment, buildOverviewMesh } from '../render/Environment.ts';
@@ -71,6 +73,9 @@ export class Game {
   readonly heights: HeightField;
   readonly chunks: ChunkManager;
   readonly env: Environment;
+  dayNight!: DayNight;
+  private nightLights = new NightLights();
+  private lampCheck = 0;
   readonly input = new Input();
   readonly mouse: MouseLook;
   readonly fly: FlyCamera;
@@ -109,6 +114,7 @@ export class Game {
   private lastAttacker: { nick: string; at: number } | null = null;
   private ramCooldown = new Map<string, number>();
   private lastThrottle = 0;
+  private lastBrake = false;
   private tmpSize = new THREE.Vector2();
   /** The player's health (0-100); at zero they are taken to hospital (wasted). */
   health = 100;
@@ -163,6 +169,9 @@ export class Game {
     this.mats = mats;
     this.env = new Environment(this.scene, this.renderer);
     this.pipeline = new Pipeline(this.renderer, this.scene, this.camera, this.env);
+    this.dayNight = new DayNight(this.env, this.scene);
+    this.dayNight.onThunder = () => this.sound.thunder();
+    this.scene.add(this.nightLights.group);
     this.pipeline.onQualityChange = (q, auto) => this.say(auto ? `Kvalita grafiky snížena na: ${QUALITY_LABEL[q]}` : `Kvalita grafiky: ${QUALITY_LABEL[q]}`);
     this.chunks = new ChunkManager(world, this.heights, mats);
     this.chunks.uploadTexture = (t) => this.renderer.initTexture(t);
@@ -537,6 +546,20 @@ export class Game {
         Object.assign(this.car.tuning, { engine: 3, exhaust: 2, spoiler: true, lowered: true, neon: 0x2f7bff, rims: 0xc9a23a });
         this.car.applyTuning();
         return 'Plný tuning hotový';
+      case 'cas':
+      case 'time': {
+        if (!Number.isFinite(n) || n < 0 || n >= 24) return 'Zadej hodinu 0–23, třeba: cas 22';
+        this.dayNight.hours = n;
+        return `Čas nastaven na ${this.dayNight.clock}`;
+      }
+      case 'pocasi':
+      case 'weather': {
+        const map: Record<string, Weather> = { jasno: 'clear', oblacno: 'cloudy', dest: 'rain', bourka: 'storm', mlha: 'fog' };
+        const w = map[arg ?? ''];
+        if (!w) return 'Počasí: jasno, oblacno, dest, bourka, mlha';
+        this.dayNight.setWeather(w);
+        return `Počasí: ${WEATHER_LABEL[w]}`;
+      }
       case 'zdravi':
       case 'heal':
         this.health = 100;
@@ -1421,7 +1444,17 @@ export class Game {
     this.drunkEffects(dt);
     const cam = this.camera.position;
     timeUniform.value += dt;
+    this.dayNight.update(this.insideStore ? 0 : dt, this.camera, timeUniform.value);
     this.env.update(this.camera, cam.y - this.heights.sample(cam.x, cam.z), timeUniform.value);
+    this.lampCheck -= dt;
+    if (this.lampCheck <= 0) {
+      this.lampCheck = 1.5;
+      this.nightLights.setLamps(this.chunks.lampSpots());
+    }
+    const traffic = this.traffic && !this.insideStore ? this.traffic.cars.filter((c) => !c.wrecked && c.pos.distanceToSquared(cam) < 250 * 250).map((c) => ({ pos: c.pos, yaw: c.yaw, halfLength: 2.25 })) : [];
+    const mine = this.car && !this.insideStore ? { pos: this.car.position, yaw: this.car.yaw, halfLength: this.car.model.halfLength, braking: this.mode === 'car' && this.lastBrake } : null;
+    this.nightLights.update(this.camera, mine, traffic);
+    this.sound.setRain(this.insideStore ? 0 : this.dayNight.raining);
     // Start watching the frame rate once the world around the player has loaded.
     if (!this.autoQualityArmed && this.mode !== 'loading' && this.chunks.stats().queued === 0) {
       this.autoQualityArmed = true;
@@ -1588,6 +1621,7 @@ export class Game {
       if (car.tuning.exhaust === 2) this.effects.puff(new THREE.Vector3(0.45, -0.45, -car.model.halfLength - 0.1).applyQuaternion(car.quaternion).add(car.position));
     }
     this.lastThrottle = driving ? carInput.throttle : 0;
+    this.lastBrake = driving && carInput.brake > 0.1 && car.speed > 1;
 
     // Inside a store: the gun counter opens the shop menu, the door ring takes you back out.
     const inClub = this.insideStore?.kind === 'club' && this.club;

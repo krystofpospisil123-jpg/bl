@@ -1,3 +1,4 @@
+import { nightU } from './night.ts';
 // Procedural facade atlas: 8 styles x 3 rows (upper floor / ground floor / ground-floor
 // entrance). One tile = one window bay (3.2 m) x one floor (3 m). Walls are painted in
 // light greys so per-building vertex colours tint them; glass stays dark. A matching
@@ -439,6 +440,7 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
     return `vec3(${c.r.toFixed(4)}, ${c.g.toFixed(4)}, ${c.b.toFixed(4)})`;
   });
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uNight = nightU;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 facade; attribute vec3 binfo;
@@ -453,6 +455,7 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
       varying vec3 vBInfo;
       varying vec3 vWPos;
       varying vec3 vWNormal;
+      uniform float uNight;
       float facadeHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float facadeIHash(float a, float b) {
         uint h = (uint(int(a) + 4096) * 73856093u) ^ (uint(int(b)) * 19349663u);
@@ -524,8 +527,16 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
         '#include <roughnessmap_fragment>',
         `float roughnessFactor = roughness;\nroughnessFactor *= textureGrad(roughnessMap, atlasUv, ${grad}).g;`,
       )
+      // Night: about half the windows are lit (warm or cool light), some shop fronts too.
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        if (uNight > 0.01) {
+          float lit = facadeHash(floor(vFacadeUv) + vec2(vBInfo.x * 77.0, 1.3));
+          float on = step(lit, 0.5 + 0.25 * step(vFacadeUv.y, 1.0));
+          vec3 lamp = mix(vec3(1.0, 0.72, 0.4), vec3(0.75, 0.85, 1.0), step(0.85, fract(lit * 9.7)));
+          totalEmissiveRadiance += lamp * (0.6 + 0.8 * wh) * glassMask * on * uNight * 1.4;
+        }`)
       // Plaster bump only on the wall, not on glass.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('dHdxy_fwd()', 'dHdxy_fwd() * (1.0 - glassMask) * (1.0 - reveal)'));
   };
-  mat.customProgramCacheKey = () => 'facade-atlas-v5';
+  mat.customProgramCacheKey = () => 'facade-atlas-v6';
 }

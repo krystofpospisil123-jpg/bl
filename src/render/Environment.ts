@@ -13,6 +13,10 @@ export class Environment {
   static readonly SKY_GAIN = 0.32;
   readonly sunDir = new THREE.Vector3();
   private shadowRange = 160;
+  /** Direction the shadows come from (the sun by day, the moon at night). */
+  readonly lightDir = new THREE.Vector3();
+  /** Weather: fog distance multiplier (1 = clear, smaller = thicker). */
+  fogScale = 1;
   private pmrem: THREE.PMREMGenerator;
   private envTarget?: THREE.WebGLRenderTarget;
 
@@ -46,6 +50,7 @@ export class Environment {
     scene.add(this.sky);
 
     this.pmrem = new THREE.PMREMGenerator(renderer);
+    this.scene.environmentIntensity = 0.45;
     this.setSun(38, 215);
   }
 
@@ -54,7 +59,23 @@ export class Environment {
     const elev = THREE.MathUtils.degToRad(elevationDeg), azim = THREE.MathUtils.degToRad(azimuthDeg);
     this.sunDir.set(Math.sin(azim) * Math.cos(elev), Math.sin(elev), -Math.cos(azim) * Math.cos(elev)).normalize();
     this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
+    this.lightDir.copy(this.sunDir);
     this.updateEnvironment();
+  }
+
+  /** Day/night: sky sun position, the light that casts shadows, and the ambient levels. */
+  setLighting(skyElevDeg: number, azimuthDeg: number, light: { dir: THREE.Vector3; intensity: number; color: THREE.Color }, ambient: number, env: number, haze: THREE.Color, rebuildSky: boolean) {
+    const elev = THREE.MathUtils.degToRad(skyElevDeg), azim = THREE.MathUtils.degToRad(azimuthDeg);
+    this.sunDir.set(Math.sin(azim) * Math.cos(elev), Math.sin(elev), -Math.cos(azim) * Math.cos(elev)).normalize();
+    this.sky.material.uniforms.sunPosition.value.copy(this.sunDir);
+    this.lightDir.copy(light.dir);
+    this.sun.intensity = light.intensity;
+    this.sun.color.copy(light.color);
+    this.hemi.intensity = ambient;
+    (this.scene.fog as THREE.Fog).color.copy(haze);
+    (this.scene.background as THREE.Color).copy(haze);
+    if (rebuildSky) this.updateEnvironment();
+    this.scene.environmentIntensity = env;
   }
 
   /** Renders the sky into a prefiltered environment map used for reflections and ambient light. */
@@ -72,7 +93,6 @@ export class Environment {
     this.envTarget?.dispose();
     this.envTarget = this.pmrem.fromScene(envScene, 0, 1, 5000);
     this.scene.environment = this.envTarget.texture;
-    this.scene.environmentIntensity = 0.45;
     skyCopy.geometry.dispose();
     skyCopy.material.dispose();
     ground.geometry.dispose();
@@ -84,8 +104,8 @@ export class Environment {
     this.sky.material.uniforms.time.value = time;
     const fog = this.scene.fog as THREE.Fog;
     const k = THREE.MathUtils.clamp(heightAboveGround / 400, 0, 1);
-    fog.near = 500 + 900 * k;
-    fog.far = 2400 + 2200 * k;
+    fog.near = (500 + 900 * k) * this.fogScale * this.fogScale;
+    fog.far = (2400 + 2200 * k) * this.fogScale;
 
     const focus = new THREE.Vector3();
     camera.getWorldDirection(focus);
@@ -95,7 +115,7 @@ export class Environment {
     focus.x = Math.round(focus.x / texel) * texel;
     focus.z = Math.round(focus.z / texel) * texel;
     this.sun.target.position.copy(focus);
-    this.sun.position.copy(focus).addScaledVector(this.sunDir, 500);
+    this.sun.position.copy(focus).addScaledVector(this.lightDir, 500);
   }
 
   setShadowQuality(size: number, range: number) {
