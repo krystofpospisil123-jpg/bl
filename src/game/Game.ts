@@ -115,6 +115,7 @@ export class Game {
   private ramCooldown = new Map<string, number>();
   private lastThrottle = 0;
   private lastBrake = false;
+  private dustClock = 0;
   private tmpSize = new THREE.Vector2();
   /** The player's health (0-100); at zero they are taken to hospital (wasted). */
   health = 100;
@@ -1454,6 +1455,7 @@ export class Game {
     const traffic = this.traffic && !this.insideStore ? this.traffic.cars.filter((c) => !c.wrecked && c.pos.distanceToSquared(cam) < 250 * 250).map((c) => ({ pos: c.pos, yaw: c.yaw, halfLength: 2.25 })) : [];
     const mine = this.car && !this.insideStore ? { pos: this.car.position, yaw: this.car.yaw, halfLength: this.car.model.halfLength, braking: this.mode === 'car' && this.lastBrake } : null;
     this.nightLights.update(this.camera, mine, traffic);
+    this.pipeline.setNight(this.dayNight.night);
     this.sound.setRain(this.insideStore ? 0 : this.dayNight.raining);
     // Start watching the frame rate once the world around the player has loaded.
     if (!this.autoQualityArmed && this.mode !== 'loading' && this.chunks.stats().queued === 0) {
@@ -1621,6 +1623,15 @@ export class Game {
       if (car.tuning.exhaust === 2) this.effects.puff(new THREE.Vector3(0.45, -0.45, -car.model.halfLength - 0.1).applyQuaternion(car.quaternion).add(car.position));
     }
     this.lastThrottle = driving ? carInput.throttle : 0;
+    // Dust behind the rear wheels on dirt roads and off-road.
+    this.dustClock -= dt;
+    if (driving && Math.abs(car.speed) > 6 && this.dustClock <= 0) {
+      this.dustClock = 0.12;
+      const kind = this.chunks.roadAt(car.position.x, car.position.z);
+      if ((!kind || /^(track|path|bridleway|footway)$/.test(kind)) && this.dayNight.raining < 0.3) {
+        for (const side of [-0.8, 0.8]) this.effects.dust(new THREE.Vector3(side, -0.6, -car.model.halfLength + 0.8).applyQuaternion(car.quaternion).add(car.position), Math.abs(car.speed) > 15 ? 3 : 1);
+      }
+    }
     this.lastBrake = driving && carInput.brake > 0.1 && car.speed > 1;
 
     // Inside a store: the gun counter opens the shop menu, the door ring takes you back out.

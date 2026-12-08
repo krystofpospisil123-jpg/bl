@@ -122,6 +122,11 @@ export class Effects {
     for (let i = 0; i < 8; i++) this.fire.emit(p, 0.15, 1.5, 0.25);
   }
 
+  /** A puff of dust behind wheels on unpaved ground (smoke particles, short-lived). */
+  dust(p: THREE.Vector3, amount: number) {
+    for (let i = 0; i < amount; i++) this.smoke.emit(p, 0.5, 0.8, 1.3);
+  }
+
   explosion(p: THREE.Vector3) {
     for (let i = 0; i < 36; i++) this.fire.emit(p, 1.5, 7, 0.9);
     for (let i = 0; i < 22; i++) this.smoke.emit(p, 2, 3, 3.5);

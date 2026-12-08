@@ -196,6 +196,24 @@ export class ChunkManager {
     }
   }
 
+  /** The kind of road under a point ('track', 'residential' …), or null off-road. */
+  roadAt(x: number, z: number): string | null {
+    const st = this.states.get(`${Math.floor((x - this.world.manifest.bounds.minX) / this.world.manifest.chunkSize)},${Math.floor((z - this.world.manifest.bounds.minZ) / this.world.manifest.chunkSize)}`);
+    if (!st?.data) return null;
+    let best: string | null = null, bd = Infinity;
+    for (const r of st.data.data.roads) {
+      if (r.tunnel || r.bridge) continue;
+      const p = r.pts;
+      for (let i = 0; i + 3 < p.length; i += 2) {
+        const dx = p[i + 2] - p[i], dz = p[i + 3] - p[i + 1], l2 = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (z - p[i + 1]) * dz) / l2));
+        const d = Math.hypot(p[i] + dx * t - x, p[i + 1] + dz * t - z) - r.w / 2;
+        if (d < 0.5 && d < bd) { bd = d; best = r.kind; }
+      }
+    }
+    return best;
+  }
+
   /** Walk-in store entrances within `radius` of a point. */
   entrancesNear(p: THREE.Vector3, radius: number, kind: StoreEntrance['kind'] = 'store'): (StoreEntrance & { y: number })[] {
     const out: (StoreEntrance & { y: number })[] = [];

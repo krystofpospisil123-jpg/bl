@@ -84,6 +84,11 @@ export class Pipeline {
     this.resize();
   }
 
+  /** Lights glow more at night. */
+  setNight(n: number) {
+    if (this.bloom) this.bloom.strength = 0.15 + 0.55 * n;
+  }
+
   resize() {
     const r = this.renderer;
     const w = r.domElement.clientWidth, h = r.domElement.clientHeight;
