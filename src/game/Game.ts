@@ -9,6 +9,7 @@ import { HeightField } from '../world/HeightField.ts';
 import { ChunkManager } from '../world/ChunkManager.ts';
 import { Materials, timeUniform } from '../render/materials.ts';
 import { DayNight, WEATHER_LABEL, type Weather } from '../render/DayNight.ts';
+import { Activities } from './Activities.ts';
 import { NightLights } from '../render/NightLights.ts';
 import { Pipeline, QUALITY_LABEL } from '../render/Pipeline.ts';
 import { settings, saveSettings } from '../config.ts';
@@ -74,6 +75,32 @@ export class Game {
   readonly chunks: ChunkManager;
   readonly env: Environment;
   dayNight!: DayNight;
+  activities?: Activities;
+  /** Game speed (slow motion < 1), back to 1 after slowUntil. */
+  private timeScale = 1;
+  private slowUntil = 0;
+  /** Cinematic camera while driving (C). */
+  private cinematic = false;
+  private cineShot = 0;
+  private cineT = 0;
+  private cinePos = new THREE.Vector3();
+  private fuelWarnAt = 0;
+  /** Store hold-up: counting down at the counter; robbed stores (id -> time) stay empty for 10 min. */
+  private robbery: { id: number; t: number } | null = null;
+  robberyAt: number | null = null;
+  private robbedAt = new Map<number, number>();
+
+  private holdUp() {
+    const id = this.robberyAt;
+    if (id === null || this.robbery) return;
+    if (performance.now() - (this.robbedAt.get(id) ?? -1e9) < 600000) {
+      this.say('Tenhle obchod už jsi vybral. Kasa je prázdná.', 3);
+      return;
+    }
+    this.robbery = { id, t: 5 };
+    this.police?.report(3, 'přepadení obchodu');
+    this.say('„Nestřílejte! Dám vám všechno!“', 3);
+  }
   private nightLights = new NightLights();
   private lampCheck = 0;
   readonly input = new Input();
@@ -180,7 +207,7 @@ export class Game {
     if (mobile) {
       this.chunks.useMobileProfile();
       this.touch = new TouchControls(this.input, {
-        privatScene: () => !!this.privat?.cinematic, dealerAction: () => this.dealerAction, clubAction: () => this.clubAction, bowlingAction: () => this.bowlingAction, canEnterCar: () => this.canEnterCar, canSteal: () => this.canSteal, armed: () => this.weapon.equipped, nearBin: () => !!this.nearBin && !this.nearEntrance, nearEntrance: () => !!this.nearEntrance,
+        atm: () => !!this.activities?.nearAtm() && !this.insideStore, rob: () => this.robberyAt !== null && !this.robbery, privatScene: () => !!this.privat?.cinematic, dealerAction: () => this.dealerAction, clubAction: () => this.clubAction, bowlingAction: () => this.bowlingAction, canEnterCar: () => this.canEnterCar, canSteal: () => this.canSteal, armed: () => this.weapon.equipped, nearBin: () => !!this.nearBin && !this.nearEntrance, nearEntrance: () => !!this.nearEntrance,
       });
     }
     this.scene.add(this.chunks.root);
@@ -341,6 +368,33 @@ export class Game {
       this.scene.add(this.interior.group, this.club.group, this.bowling.group, this.bowling.world, this.dealer.group, this.privat.group, this.pickups.group);
       this.minimap = new Minimap(graphs, world.manifest.bounds, this.touch ? 104 : 165);
       this.nav = new Navigation(graphs.drive);
+      this.activities = new Activities({
+        say: (t, sec) => this.say(t, sec),
+        money: () => this.arsenal.money,
+        addMoney: (n) => { this.arsenal.money += n; this.saveSoon(); },
+        sound: (k) => (k === 'cash' || k === 'pickup' ? this.sound.pickup() : this.sound.tone(k === 'go' ? [880, 1320] : [660], k === 'go' ? 0.5 : 0.15, 0.1)),
+        mode: () => this.mode,
+        car: () => {
+          const c = this.car;
+          if (!c) return null;
+          const v = c.physics.vehicle;
+          let grounded = false;
+          for (let i = 0; i < 4; i++) if (v.wheelIsInContact(i)) grounded = true;
+          return { position: c.position, yaw: c.yaw, speed: c.speed, grounded };
+        },
+        playerPos: () => (this.mode === 'car' && this.car ? this.car.position : this.player?.position ?? this.focus),
+        inside: () => !!this.insideStore,
+        setWaypoint: (p) => this.minimap?.setWaypoint(p),
+        setRoute: (r, gps) => { if (this.minimap) { this.minimap.route = r; this.minimap.gps = gps; } },
+        wanted: () => this.police?.wanted ?? 0,
+        slowMo: (sec) => this.slowMo(sec),
+      }, graphs.drive, graphs.walk, this.nav!, this.heights, world.manifest.pois, p.R, p.world);
+      this.activities.onWash = () => {
+        if (!this.car) return;
+        this.car.setLook(this.car.look.color, this.car.look.type);
+        this.car.applyTuning();
+      };
+      this.scene.add(this.activities.group);
       this.minimap.places = world.manifest.pois.filter((p) => p.kind === 'place' && p.name).map((p) => ({ name: p.name!, x: p.x, z: p.z }));
       world.loadImage('minimap.jpg').then((img) => this.minimap?.setBase(img)).catch(() => {});
       for (const d of this.chunks.loadedData()) this.minimap.paintChunk(d);
@@ -609,6 +663,7 @@ export class Game {
     marks.push({ pos: new THREE.Vector3(HOME_GARAGE.x, 0, HOME_GARAGE.z), label: 'D', color: '#34d17a', name: 'Moje garáž' });
     for (const e of this.chunks.entrancesNear(this.focus, 3000, 'bowling')) marks.push({ pos: new THREE.Vector3(e.x, e.y, e.z), label: 'B', color: '#ff8a2e', name: e.name });
     for (const e of this.chunks.entrancesNear(this.focus, 3000, 'dealer')) marks.push({ pos: new THREE.Vector3(e.x, e.y, e.z), label: 'A', color: '#4fd18b', name: 'Autosalon' });
+    if (this.activities) marks.push(...this.activities.marks());
     for (const e of this.chunks.entrancesNear(this.focus, 3000, 'club')) marks.push({ pos: new THREE.Vector3(e.x, e.y, e.z), label: 'K', color: '#ff4fb8', name: e.name });
     return marks;
   }
@@ -926,8 +981,59 @@ export class Game {
     }
   }
 
+  /** Slow motion for a moment (big crash, stunt jump). */
+  private slowMo(seconds: number) {
+    this.timeScale = 0.3;
+    this.slowUntil = performance.now() + seconds * 1000;
+  }
+
+  /** Cinematic camera: roadside, tracking, bonnet and helicopter shots, switching every few seconds. */
+  private cinemaCamera(dt: number) {
+    const car = this.car!, cam = this.camera;
+    const yaw = car.yaw, fwd = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), side = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+    this.cineT += dt;
+    const p = car.position;
+    const g = (x: number, z: number) => this.heights.sample(x, z);
+    if (this.cineT > 6.5 || this.cineT === dt) {
+      this.cineT = dt;
+      this.cineShot = (this.cineShot + 1) % 4;
+      if (this.cineShot === 0) {
+        const ahead = p.clone().addScaledVector(fwd, 25 + Math.abs(car.speed) * 1.5).addScaledVector(side, 7 * (Math.random() < 0.5 ? -1 : 1));
+        this.cinePos.set(ahead.x, g(ahead.x, ahead.z) + 1.4, ahead.z);
+      }
+    }
+    switch (this.cineShot) {
+      case 0: // roadside: stands still while the car drives past
+        cam.position.copy(this.cinePos);
+        cam.lookAt(p.x, p.y + 0.3, p.z);
+        if (cam.position.distanceTo(p) > 70) this.cineT = 99;
+        break;
+      case 1: { // low tracking shot from the side
+        const c = p.clone().addScaledVector(side, 5.5).addScaledVector(fwd, 1.5);
+        cam.position.lerp(new THREE.Vector3(c.x, Math.max(g(c.x, c.z) + 0.5, p.y), c.z), 1 - Math.exp(-dt * 6));
+        cam.lookAt(p.x + fwd.x * 1.5, p.y + 0.2, p.z + fwd.z * 1.5);
+        break;
+      }
+      case 2: { // bonnet camera
+        cam.position.copy(p).addScaledVector(fwd, 0.6).add(new THREE.Vector3(0, 0.75, 0));
+        cam.lookAt(p.x + fwd.x * 30, p.y + 0.3, p.z + fwd.z * 30);
+        break;
+      }
+      default: { // helicopter
+        const c = p.clone().addScaledVector(fwd, -22).add(new THREE.Vector3(0, 24, 0));
+        cam.position.lerp(c, 1 - Math.exp(-dt * 2));
+        cam.lookAt(p);
+      }
+    }
+  }
+
   /** Caught by the police: driven to the police station, fined, your car parked outside. */
   private busted() {
+    this.activities?.fail();
+    // Weapons are confiscated.
+    if (this.arsenal.owned.size) setTimeout(() => this.say('Policie ti zabavila všechny zbraně.', 4), 6000);
+    this.arsenal.owned.clear();
+    this.arsenal.current = null;
     this.fadeTo('ZATČEN', 'Policie tě odváží na služebnu…', () =>
       this.respawn(0.2, STATION, (fine) => `Propuštěn ze služebny PČR na Řadech. Pokuta ${formatKc(fine)}, auto stojí venku.`));
     setTimeout(() => this.phone.message('Mamka', 'Volali mi z policie?! Co zase vyvádíš?? Okamžitě mi zavolej!', { color: '#d0569a', replies: ['No to si piš, že si promluvíme.', 'Já se z tebe zblázním.'] }), 7000);
@@ -935,6 +1041,7 @@ export class Game {
 
   /** Health ran out: wake up at náměstí Republiky, a bit poorer. */
   private wasted() {
+    this.activities?.fail();
     const a = this.lastAttacker;
     if (a && performance.now() - a.at < 5000) {
       this.mp.announceKill(a.nick);
@@ -1090,7 +1197,7 @@ export class Game {
   /** GPS: recompute the route now and then, show the next turn, detect arrival. */
   private updateNavigation(dt: number) {
     const mm = this.minimap, wp = mm?.waypoint;
-    if (!mm || !wp || !this.nav) return;
+    if (!mm || !wp || !this.nav || this.activities?.ownsRoute) return;
     const p = this.focus;
     const left = Math.hypot(wp.x - p.x, wp.z - p.z);
     if (left < 18 && (this.mode === 'foot' || this.mode === 'car')) {
@@ -1260,7 +1367,8 @@ export class Game {
       this.arsenal.money -= PHONE_PRICES.tow;
       car.setLook(car.look.color, car.look.type);
       car.applyTuning();
-      return `Odtahovka přivezla opravené auto (je na mapě). −${formatKc(PHONE_PRICES.tow)}`;
+      if (this.activities) this.activities.fuel = Math.max(this.activities.fuel, 0.3);
+      return `Odtahovka přivezla opravené auto s trochou benzínu (je na mapě). −${formatKc(PHONE_PRICES.tow)}`;
     }
     return 'Auto přijelo na silnici kousek od tebe (je na mapě).';
   }
@@ -1390,14 +1498,23 @@ export class Game {
       if (this.mode === 'car') this.exitCar();
       else if (this.canEnterCar) this.enterCar();
       else if (this.privat?.cinematic) this.privat.skip();
+      else if (this.robberyAt !== null && !this.robbery) this.holdUp();
       else if (this.bowlingAction) this.bowlingDo();
       else if (this.dealerAction) this.dealer!.show(OFFERS.indexOf(this.dealerAction));
       else if (this.clubAction) this.clubDo(this.clubAction);
+      else if (this.mode === 'foot' && this.activities?.nearAtm() && !this.insideStore) this.activities.openAtm();
       else if (this.mode === 'foot' && this.canSteal) this.steal();
       else if (this.mode === 'foot' && this.nearEntrance) this.enterStore(this.nearEntrance);
       else if (this.mode === 'foot') this.searchBin();
     }
     if (k.justPressed('KeyR') && this.car && this.mode === 'car') this.car.reset(undefined, this.car.yaw);
+    if (k.justPressed('KeyJ') && (this.mode === 'car' || this.mode === 'foot') && !this.insideStore) this.activities?.toggleMenu();
+    if (k.justPressed('KeyC') && this.mode === 'car') {
+      this.cinematic = !this.cinematic;
+      this.cineT = 0;
+      this.say(this.cinematic ? '🎬 Filmová kamera (C vypne)' : 'Kamera za autem', 2);
+    }
+    if (k.justPressed('KeyB') && this.mode === 'car') this.say(`📻 ${this.sound.radio.next()}`, 2);
     if (k.justPressed('KeyG')) this.cycleQuality();
     if (k.justPressed('KeyN')) this.toggleNames();
     if (k.justPressed('KeyQ') && this.mode === 'foot' && !this.bowling?.active) {
@@ -1410,7 +1527,9 @@ export class Game {
 
   private frame() {
     this.timer.update();
-    const dt = Math.min(this.timer.getDelta(), 0.1);
+    const realDt = Math.min(this.timer.getDelta(), 0.1);
+    if (this.timeScale < 1 && performance.now() > this.slowUntil) this.timeScale = Math.min(1, this.timeScale + realDt * 2.5);
+    const dt = realDt * this.timeScale;
     if (this.notice && performance.now() > this.noticeUntil) this.notice = '';
     this.handleKeys();
 
@@ -1435,6 +1554,7 @@ export class Game {
         : { position: this.player!.position, yaw: this.player!.yaw, speed: this.player!.speed };
       this.chase.update(t, dt);
       if (this.bowling?.active && this.mode === 'foot') this.bowling.placeCamera(this.camera);
+      if (this.cinematic && this.mode === 'car' && this.car) this.cinemaCamera(dt);
       if (this.privat?.cinematic) this.privat.placeCamera(this.camera);
     } else if (this.mode === 'fly') {
       this.fly.update(dt);
@@ -1457,6 +1577,8 @@ export class Game {
     this.nightLights.update(this.camera, mine, traffic);
     this.pipeline.setNight(this.dayNight.night);
     this.sound.setRain(this.insideStore ? 0 : this.dayNight.raining);
+    this.sound.radio.update(this.mode === 'car', this.sound.muted);
+    if (this.mode === 'car' || this.mode === 'foot') this.activities?.update(dt);
     // Start watching the frame rate once the world around the player has loaded.
     if (!this.autoQualityArmed && this.mode !== 'loading' && this.chunks.stats().queued === 0) {
       this.autoQualityArmed = true;
@@ -1496,6 +1618,14 @@ export class Game {
       steer: driving ? THREE.MathUtils.clamp((k.down('KeyA', 'ArrowLeft') ? 1 : 0) - (k.down('KeyD', 'ArrowRight') ? 1 : 0) - k.stick.x + Math.sin(timeUniform.value * 0.8) * 0.35 * Math.min(1.2, this.drunk), -1, 1) : 0,
       handbrake: driving ? k.down('Space') : true,
     };
+    // Empty tank: the engine dies (push it to a petrol station or call a tow on the phone).
+    if (driving && this.activities && this.activities.fuel <= 0) {
+      carInput.throttle = 0;
+      if (k.down('KeyW', 'ArrowUp') && performance.now() - this.fuelWarnAt > 4000) {
+        this.fuelWarnAt = performance.now();
+        this.say('Došel benzín! Odtahovka v telefonu, nebo čerpací stanice (P na mapě).', 4);
+      }
+    }
     // On foot, WASD is relative to the camera direction.
     let mx = 0, mz = 0;
     if (walking && this.chase) {
@@ -1637,8 +1767,26 @@ export class Game {
     // Inside a store: the gun counter opens the shop menu, the door ring takes you back out.
     const inClub = this.insideStore?.kind === 'club' && this.club;
     const inside = this.interior && this.insideStore && !inClub && this.insideStore.kind !== 'bowling' && this.insideStore.kind !== 'dealer';
-    if (inside && walking && this.interior!.near(player.position, this.interior!.counter, 1.4)) this.shops?.open(this.insideStore!.name);
+    const atCounter = !!inside && walking && this.interior!.near(player.position, this.interior!.counter, 1.4);
+    // With a gun drawn at the counter you can hold the shop up instead of buying.
+    if (atCounter && !this.arsenal.current && !this.robbery) this.shops?.open(this.insideStore!.name);
     else this.shops?.close();
+    this.robberyAt = atCounter && !!this.arsenal.current ? this.insideStore!.id : null;
+    if (this.robbery) {
+      this.robbery.t -= dt;
+      if (!atCounter) {
+        this.say('Utekl jsi bez peněz. Policie už o tobě ví!', 4);
+        this.robbery = null;
+      } else if (this.robbery.t <= 0) {
+        const loot = Math.round((1500 + Math.random() * 3500) / 10) * 10;
+        this.arsenal.money += loot;
+        this.sound.pickup();
+        this.say(`💰 Prodavač ti vysypal kasu: +${formatKc(loot)}. Mizej, jede policie!`, 5);
+        this.robbedAt.set(this.robbery.id, performance.now());
+        this.robbery = null;
+        this.saveSoon();
+      } else this.notice = `Prodavač vybírá kasu… ${Math.ceil(this.robbery.t)} s (zůstaň u pultu)`;
+    }
     if (inside && walking && this.interior!.near(player.position, this.interior!.exit, 1.0)) this.leaveStore();
     if (!inClub || !this.club!.atBar(player.position)) this.barMenu.close();
     if (this.insideStore?.kind === 'bowling' && walking && this.bowling!.near(player.position, this.bowling!.exit, 0.9)) this.leaveStore();
@@ -1700,6 +1848,7 @@ export class Game {
     // A hard crash hurts the driver.
     this.car.onCrash = (strength) => {
       if (this.mode === 'car') this.hurt(Math.min(60, Math.max(0, strength - 7) * 2.2));
+      if (this.mode === 'car' && strength > 16) this.slowMo(0.7);
     };
     // The player stands by the driver's door, facing the same way as the car.
     const door = new THREE.Vector3(2.2, 0, 0.3).applyAxisAngle(new THREE.Vector3(0, 1, 0), SPAWN.yaw);

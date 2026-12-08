@@ -536,3 +536,35 @@ body.menu-open #dealer { visibility: hidden; }
 #privat .msg { color: #ffd27a; font-weight: 600; margin: 10px 0 0; }
 #privat footer { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; font-size: 13px; opacity: 0.9; }
 body.menu-open #privat { visibility: hidden; }
+/* Jobs & races menu (J) and petrol station / ATM panel (Activities.ts) */
+#jobs { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(680px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; box-sizing: border-box; z-index: 20;
+  background: linear-gradient(180deg, rgba(20, 24, 30, 0.97), rgba(10, 12, 16, 0.97)); border: 1px solid rgba(255, 210, 30, 0.45); border-radius: 16px; padding: 14px 16px; color: #f2f2f2; font-family: system-ui, sans-serif; }
+#jobs[hidden], #actpanel[hidden] { display: none; }
+#jobs header { display: flex; justify-content: space-between; align-items: center; }
+#jobs h2 { margin: 0; font-size: 22px; color: #ffd21e; }
+#jobs h3 { margin: 14px 0 6px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; opacity: 0.7; }
+#jobs .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+#jobs .grid button { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; text-align: left; gap: 0 8px; padding: 9px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.12); background: rgba(255,255,255,0.06); color: #fff; cursor: pointer; font: inherit; }
+#jobs .grid button i { grid-row: span 2; font-style: normal; font-size: 26px; align-self: center; }
+#jobs .grid button small { opacity: 0.6; font-size: 11.5px; }
+#jobs .grid button[disabled] { opacity: 0.35; cursor: default; }
+#jobs .grid button:not([disabled]):hover { background: rgba(255, 210, 30, 0.15); border-color: rgba(255, 210, 30, 0.6); }
+#jobs .cur { margin: 10px 0 6px; }
+#jobs .info { margin: 0; font-size: 14px; }
+#jobs button.x, #actpanel button.x { background: rgba(255,255,255,0.1); border: 0; color: #fff; border-radius: 8px; padding: 7px 10px; cursor: pointer; font: inherit; }
+#jobs button.stop { background: #c8352c; border: 0; color: #fff; border-radius: 8px; padding: 8px 12px; cursor: pointer; font: inherit; font-weight: 700; }
+#actpanel { position: fixed; right: calc(16px + env(safe-area-inset-right, 0px)); top: 50%; transform: translateY(-50%); width: min(340px, calc(100vw - 32px)); box-sizing: border-box; z-index: 20;
+  background: rgba(16, 20, 26, 0.96); border: 1px solid rgba(255, 107, 61, 0.55); border-radius: 14px; padding: 12px 14px; color: #fff; font-family: system-ui, sans-serif; display: flex; flex-direction: column; gap: 7px; }
+#actpanel h2 { margin: 0 0 2px; font-size: 20px; }
+#actpanel p { margin: 0; font-size: 13.5px; }
+#actpanel .hint { opacity: 0.6; font-size: 12px; }
+#actpanel .msg { color: #9ff0c0; font-weight: 600; }
+#actpanel button { padding: 9px 12px; border-radius: 9px; border: 0; background: #ff6b3d; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+#actpanel button[disabled] { opacity: 0.35; cursor: default; }
+#actpanel .gauge { height: 10px; border-radius: 5px; background: rgba(255,255,255,0.12); overflow: hidden; }
+#actpanel .gauge u { display: block; height: 100%; background: linear-gradient(90deg, #ff6b3d, #ffd21e); }
+#speedo .fuel { display: block; width: 70px; height: 5px; margin: 4px auto 0; border-radius: 3px; background: rgba(255,255,255,0.2); overflow: hidden; }
+#speedo .fuel u { display: block; height: 100%; background: #ffd21e; }
+#speedo .fuel.low u { background: #ff3b30; }
+#speedo em { display: block; font-style: normal; font-size: 11px; opacity: 0.8; margin-top: 3px; white-space: nowrap; }
+body.menu-open #jobs, body.menu-open #actpanel { visibility: hidden; }

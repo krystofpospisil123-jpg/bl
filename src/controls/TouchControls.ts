@@ -27,7 +27,7 @@ export class TouchControls {
   private center = { x: 0, y: 0 };
   private radius = 56;
 
-  constructor(private input: Input, private extra: { privatScene: () => boolean; dealerAction: () => unknown; bowlingAction: () => 'start' | 'playing' | null; clubAction: () => 'bar' | 'stage' | 'privat' | null; canEnterCar: () => boolean; canSteal: () => boolean; armed: () => boolean; nearBin: () => boolean; nearEntrance: () => boolean }) {
+  constructor(private input: Input, private extra: { atm: () => boolean; rob: () => boolean; privatScene: () => boolean; dealerAction: () => unknown; bowlingAction: () => 'start' | 'playing' | null; clubAction: () => 'bar' | 'stage' | 'privat' | null; canEnterCar: () => boolean; canSteal: () => boolean; armed: () => boolean; nearBin: () => boolean; nearEntrance: () => boolean }) {
     this.root.id = 'touch';
     // --- Joystick (left)
     const zone = document.createElement('div');
@@ -61,6 +61,9 @@ export class TouchControls {
     tap('Spropitné', 'KeyF', ['foot'], () => this.extra.clubAction() === 'stage', 'accent');
     tap('Prohledat', 'KeyF', ['foot'], () => this.extra.nearBin() && !this.extra.canEnterCar() && !this.extra.canSteal());
     tap('Zbraň', 'KeyQ', ['foot']);
+    tap('Bankomat', 'KeyF', ['foot'], () => this.extra.atm(), 'accent');
+    tap('Přepadnout', 'KeyF', ['foot'], () => this.extra.rob(), 'accent');
+    tap('Práce', 'KeyJ', ['foot', 'car']);
     tap('Telefon', 'Tab', ['foot', 'car']);
     this.add(pad, 'Střílet', ['foot'], { hold: 'KeyE', when: () => this.extra.armed(), cls: 'big' });
     hold('Sprint', 'ShiftLeft', ['foot']);
@@ -68,6 +71,8 @@ export class TouchControls {
     tap('Vystoupit', 'KeyF', ['car'], undefined, 'accent');
     tap('Na kola', 'KeyR', ['car']);
     hold('Klakson', 'KeyK', ['car']);
+    tap('Rádio', 'KeyB', ['car']);
+    tap('Kamera', 'KeyC', ['car']);
     hold('Ruční brzda', 'Space', ['car'], 'big');
     hold('Nahoru', 'Space', ['fly']);
     hold('Dolů', 'KeyQ', ['fly']);

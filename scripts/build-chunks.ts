@@ -813,7 +813,7 @@ async function main() {
     overview: { file: 'overview.png', width: 0, height: 0, step: 0 },
     chunks: [],
     graphFile: 'roads.json',
-    pois: allPois.filter((p) => p.name),
+    pois: allPois.filter((p) => p.name || p.kind === 'fuel' || p.kind === 'bank' || p.kind === 'atm'),
     attribution: [
       '© přispěvatelé OpenStreetMap (ODbL), openstreetmap.org/copyright',
       'Výškopis: DMR 5G © ČÚZK (CC BY 4.0)',

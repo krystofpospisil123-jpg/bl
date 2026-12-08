@@ -575,3 +575,31 @@ otevře se nabídka: parametry, výběr barvy (auto na točně se hned přebarv�
 uloží do tvé garáže a čeká před salonem, sedíš rovnou za volantem) nebo **Zkušební jízda
 zdarma** (auto se do garáže neuloží). Auto se postaví na volné místo (fyzikální test, aby
 nestálo na zaparkovaném autě). Kód: `src/game/Dealer.ts`.
+
+## Den a noc, počasí
+
+Hodiny běží (1 herní hodina = 1 minuta, vpravo nahoře): slunce vychází v 5:00 a zapadá ve 21:00.
+V noci svítí okna domů, pouliční lampy (nejbližší skutečně osvětlují ulici), světla aut a hvězdy.
+Počasí se střídá (jasno, oblačno, déšť, bouřka s blesky, mlha); v dešti je silnice mokrá a lesklá.
+Cheaty `cas 22` a `pocasi dest`. Kód: `src/render/DayNight.ts`, `NightLights.ts`. Na loukách a
+trávnících u hráče roste 3D tráva, která se vlní ve větru (`src/world/builders/grass.ts`); za autem
+na polních cestách se práší.
+
+## Aktivity jako v GTA (klávesa J)
+
+- **Práce:** taxi, rozvoz pizzy (na čas), kurýr, odtahovka (porouchané auto táhneš za sebou). Žlutý
+  kruh = vyzvednutí, pak GPS do cíle, výplata podle vzdálenosti a rychlosti. Práce jdou za sebou,
+  dokud je neukončíš.
+- **Pouliční závody** (R na mapě): Blansko → Jedovnice, okruh Blanskem, Kuničky sprint, Krasové
+  serpentiny. Zastav ve fialovém kruhu, odpočet, tři soupeři, checkpointy; výhra 3 000 / 1 500 / 500 Kč
+  a rekordní časy.
+- **Rádio v autě (B):** Blansko FM, Rádio Kras, Noční Jazz – vlastní syntetizovaná hudba.
+- **Palivo a benzínky (P na mapě):** plná nádrž vydrží asi 30 km; zastav v oranžovém kruhu a natankuj,
+  myčka opraví plechy.
+- **Bankomaty** u bank a benzínek (F): peníze na účtu ti po smrti ani zatčení nikdo nevezme.
+- **Přepadení obchodu:** se zbraní v ruce u pultu obchodu se zbraněmi F – kasa, ale 3 hvězdy.
+- **Zatčení** zabaví zbraně, **smrt** stojí 10 % hotovosti (nemocnice).
+- **40 sošek krasu** schovaných po mapě (500 Kč, za všechny bonus 20 000 Kč), **skokánky** na
+  venkovských silnicích a odměna za každý velký skok (se zpomaleným záběrem).
+- **Filmová kamera (C):** záběry od silnice, z boku, z kapoty a z vrtulníku; zpomalení při tvrdé nehodě.
+Kód: `src/game/Activities.ts`, `src/audio/Radio.ts`.

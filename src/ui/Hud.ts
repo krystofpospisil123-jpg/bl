@@ -18,6 +18,7 @@ const HELP: Record<Mode, [string, string][]> = {
     ['F u popelnice', 'prohledat (peníze, náboje)'],
     ['Myš', 'rozhlížení (klik zamkne myš)'],
     ['Tab', 'telefon (hovory, zprávy, mapa, foťák…)'],
+    ['J', 'práce a závody (taxi, pizza, kurýr, odtah)'],
     ['P', 'volná kamera'],
   ],
   car: [
@@ -26,6 +27,8 @@ const HELP: Record<Mode, [string, string][]> = {
     ['Mezerník', 'ruční brzda'],
     ['R', 'postavit auto na kola'],
     ['K', 'klakson'],
+    ['B', 'rádio: další stanice'],
+    ['C', 'filmová kamera'],
     ['F', 'vystoupit'],
     ['Tab', 'telefon'],
     ['Myš', 'rozhlížení (klik zamkne myš)'],
@@ -104,7 +107,7 @@ export class Hud {
       this.shownMode = g.mode;
       this.help.innerHTML = HELP[g.mode].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join('');
     }
-    const msg = g.notice || (g.mode === 'loading' ? g.loadingText : '') || (g.canEnterCar && !g.touch ? 'F – nastoupit do auta' : '') || (g.canSteal && !g.touch ? 'F – ukrást auto' : '') || (g.mode === 'car' && g.car && !g.homeGarage.isOpen && g.homeGarage.near(g.car.position) ? 'Zastav v zeleném kruhu – tvoje garáž' : '') || (g.mode === 'car' && g.nearGarage ? 'Zastav v oranžovém kruhu – tuning' : '') || (g.bowlingAction === 'start' && !g.touch ? `F – zahrát si bowling (${GAME_PRICE} Kč)` : '') || (g.privat?.cinematic ? (g.touch ? '' : 'F – přeskočit') : '') || (g.clubAction === 'privat' && !g.touch ? 'F – privát: vybrat si dívku' : '') || (g.dealerAction && !g.touch ? `F – nabídka: ${g.dealerAction.name}` : '') || (g.clubAction === 'bar' && !g.touch && !g.barMenu.isOpen ? 'F – bar: vybrat si drink' : '') || (g.clubAction === 'stage' && !g.touch ? `F – dát tanečnici spropitné (${TIP_PRICE} Kč)` : '') || (g.nearEntrance ? (g.touch ? `${g.nearEntrance.name} – tlačítko Vstoupit` : `F – vstoupit: ${g.nearEntrance.name}`) : '') || (g.nearBin ? (g.touch ? 'Popelnice – tlačítko Prohledat' : 'F – prohledat popelnici') : '');
+    const msg = g.notice || (g.mode === 'loading' ? g.loadingText : '') || (g.canEnterCar && !g.touch ? 'F – nastoupit do auta' : '') || (g.canSteal && !g.touch ? 'F – ukrást auto' : '') || (g.mode === 'car' && g.car && !g.homeGarage.isOpen && g.homeGarage.near(g.car.position) ? 'Zastav v zeleném kruhu – tvoje garáž' : '') || (g.mode === 'car' && g.nearGarage ? 'Zastav v oranžovém kruhu – tuning' : '') || (g.bowlingAction === 'start' && !g.touch ? `F – zahrát si bowling (${GAME_PRICE} Kč)` : '') || (g.robberyAt !== null && !g.touch ? 'F – přepadnout obchod (zbraň v ruce)' : '') || (g.activities?.prompt() && !g.touch ? g.activities.prompt() : '') || (g.privat?.cinematic ? (g.touch ? '' : 'F – přeskočit') : '') || (g.clubAction === 'privat' && !g.touch ? 'F – privát: vybrat si dívku' : '') || (g.dealerAction && !g.touch ? `F – nabídka: ${g.dealerAction.name}` : '') || (g.clubAction === 'bar' && !g.touch && !g.barMenu.isOpen ? 'F – bar: vybrat si drink' : '') || (g.clubAction === 'stage' && !g.touch ? `F – dát tanečnici spropitné (${TIP_PRICE} Kč)` : '') || (g.nearEntrance ? (g.touch ? `${g.nearEntrance.name} – tlačítko Vstoupit` : `F – vstoupit: ${g.nearEntrance.name}`) : '') || (g.nearBin ? (g.touch ? 'Popelnice – tlačítko Prohledat' : 'F – prohledat popelnici') : '');
     if (this.prompt.textContent !== msg) this.prompt.textContent = msg;
     this.prompt.hidden = !msg || !!g.menu?.visible;
     // Wanted stars (police chase), flashing while a police car sees you.
@@ -142,7 +145,8 @@ export class Hud {
     this.speedo.hidden = !driving;
     if (driving) {
       const kmh = Math.abs(g.car!.speed * 3.6);
-      this.speedo.innerHTML = `<b>${kmh.toFixed(0)}</b><span>km/h</span>`;
+      const fuel = g.activities?.fuel ?? 1;
+      this.speedo.innerHTML = `<b>${kmh.toFixed(0)}</b><span>km/h</span><i class="fuel${fuel < 0.15 ? ' low' : ''}" title="Palivo"><u style="width:${Math.round(fuel * 100)}%"></u></i>${g.sound.radio.station ? `<em>📻 ${g.sound.radio.name}</em>` : ''}`;
     }
 
     this.frames++;

@@ -1,3 +1,4 @@
+import { Radio } from './Radio.ts';
 // Game sound, synthesised with the Web Audio API (no recorded samples, so nothing to license):
 // engine with gears, tyre squeal, crashes, horn, police sirens with distance and stereo
 // position, footsteps and a quiet town ambience. Browsers only allow sound after the first
@@ -23,6 +24,8 @@ export interface SoundState {
 
 export class Sound {
   muted = false;
+  /** Car radio (B switches stations). */
+  readonly radio = new Radio(() => this.ctx, () => this.master, () => this.noise);
   private ctx?: AudioContext;
   private master?: GainNode;
   private engine?: { osc: OscillatorNode; sub: OscillatorNode; filter: BiquadFilterNode; gain: GainNode };
