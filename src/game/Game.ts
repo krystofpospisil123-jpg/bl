@@ -11,6 +11,7 @@ import { Materials, timeUniform } from '../render/materials.ts';
 import { DayNight, WEATHER_LABEL, type Weather } from '../render/DayNight.ts';
 import { Activities } from './Activities.ts';
 import { NightLights } from '../render/NightLights.ts';
+import { overviewHole } from '../render/materials.ts';
 import { Pipeline, QUALITY_LABEL } from '../render/Pipeline.ts';
 import { settings, saveSettings } from '../config.ts';
 import { Environment, buildOverviewMesh } from '../render/Environment.ts';
@@ -211,6 +212,7 @@ export class Game {
       });
     }
     this.scene.add(this.chunks.root);
+    overviewHole.value = this.chunks.viewDistance - 350;
     this.phone = this.createPhone();
     this.mouse = new MouseLook(canvas);
     this.fly = new FlyCamera(this.camera, this.input, this.mouse, canvas, (x, z) => this.heights.sample(x, z));

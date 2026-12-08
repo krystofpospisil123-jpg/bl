@@ -20,7 +20,7 @@ function tuftGeometry(): THREE.BufferGeometry {
     const px = -Math.sin(a) * w, pz = Math.cos(a) * w;
     const tx = bx + Math.cos(a) * lean, tz = bz + Math.sin(a) * lean;
     pos.push(bx - px, 0, bz - pz, bx + px, 0, bz + pz, tx, h, tz);
-    const dark = [0.22, 0.34, 0.12], light = [0.55, 0.7, 0.3];
+    const dark = [0.16, 0.26, 0.09], light = [0.38, 0.52, 0.2];
     col.push(...dark, ...dark, ...light);
   }
   const g = new THREE.BufferGeometry();
@@ -61,7 +61,7 @@ export function buildGrass(spots: Float32Array, heights: HeightField): THREE.Ins
   for (let i = 0; i < n; i++) {
     const x = spots[i * 2], z = spots[i * 2 + 1];
     const r = Math.abs(Math.sin(x * 12.9898 + z * 78.233)) * 43758.5453 % 1;
-    const s = 1.2 + r * 0.9;
+    const s = 0.85 + r * 0.55;
     m.compose(p.set(x, heights.sample(x, z) - 0.03, z), q.setFromAxisAngle(up, r * 6.28), sc.set(s, s * (0.8 + r * 0.5), s));
     mesh.setMatrixAt(i, m);
     // A little colour variety: yellower and bluer tufts.

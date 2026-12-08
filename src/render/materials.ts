@@ -116,6 +116,28 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
   mat.customProgramCacheKey = () => 'ground-detail-v5';
 }
 
+/** Radius (m) around the camera where detailed chunks cover the ground: the coarse distant terrain is not drawn there. */
+export const overviewHole = { value: 1150 };
+
+/**
+ * Distant terrain (40 m grid). Inside the loaded-chunk radius it is cut away, because in narrow
+ * valleys its coarse surface lies above the real valley floor and would cover roads and people.
+ */
+function overviewMaterial(): THREE.MeshStandardMaterial {
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uHole = overviewHole;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOvWorld;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvOvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOvWorld;\nuniform float uHole;')
+      .replace('void main() {', 'void main() {\n  if (length(vOvWorld.xz - cameraPosition.xz) < uHole) discard;');
+  };
+  m.customProgramCacheKey = () => 'overview-hole-v1';
+  return m;
+}
+
 export class Materials {
   readonly walls: THREE.MeshStandardMaterial;
   readonly roofs: THREE.MeshStandardMaterial;
@@ -127,7 +149,7 @@ export class Materials {
   readonly bridge = new THREE.MeshStandardMaterial({ color: 0x9a958e, roughness: 0.85 });
   readonly bridgeDeck = new THREE.MeshStandardMaterial({ color: 0x4a4a4c, roughness: 0.75 });
   readonly bridgeRail = new THREE.MeshStandardMaterial({ color: 0x3f78c4, roughness: 0.45, metalness: 0.5, side: THREE.DoubleSide });
-  readonly overview = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
+  readonly overview = overviewMaterial();
   readonly props = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 });
   /** Parked cars: Blender models with baked colour, paint mask and roughness (see assets/models.ts). */
   readonly parkedCars = useCarAttributes(new THREE.MeshStandardMaterial({ metalness: 0.3 }));
