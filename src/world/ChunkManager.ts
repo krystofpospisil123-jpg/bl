@@ -1,5 +1,7 @@
 // Streams chunks in and out around the viewer and switches their level of detail.
 import * as THREE from 'three';
+import { buildGrass } from './builders/grass.ts';
+import { settings } from '../config.ts';
 import type { WorldData, LoadedChunk } from './WorldData.ts';
 import type { HeightField } from './HeightField.ts';
 import type { Materials } from '../render/materials.ts';
@@ -44,6 +46,8 @@ interface ChunkState {
   propsGroup?: THREE.Group;
   /** 3D building details (cornices, balconies…), only near the viewer. */
   details?: THREE.Mesh;
+  /** 3D grass tufts (LOD 0, from the painted ground texture). */
+  grass?: THREE.InstancedMesh;
   trafficSigns?: THREE.Group;
   signItems?: ChunkSigns;
   lampMesh?: THREE.Object3D;
@@ -401,6 +405,7 @@ export class ChunkManager {
     // Small details only where they can be seen.
     if (st.propsGroup) st.propsGroup.visible = st.lod === 0;
     if (st.details) st.details.visible = st.lod === 0;
+    if (st.grass) st.grass.visible = st.lod === 0;
     if (st.trafficSigns) st.trafficSigns.visible = st.lod <= 1;
     if (st.lampMesh) st.lampMesh.visible = st.lod <= 1;
     if (st.signs) st.signs.group.visible = st.lod <= 1;
@@ -416,6 +421,20 @@ export class ChunkManager {
     // Same material features as before, so no shader recompile is needed.
     mat.map = tex;
     st.texShown = size;
+    // Grass tufts come with the detailed texture; coarser textures drop them.
+    if (st.grass) {
+      st.group?.remove(st.grass);
+      st.grass.dispose();
+      st.grass = undefined;
+    }
+    const spots = tex.userData.grass as Float32Array | undefined;
+    if (spots && !this.mobile && settings.quality !== 'low' && st.group) {
+      st.grass = buildGrass(spots, this.heights) ?? undefined;
+      if (st.grass) {
+        st.grass.visible = st.lod === 0;
+        st.group.add(st.grass);
+      }
+    }
     this.uploadTexture?.(tex);
   }
 
@@ -438,6 +457,7 @@ export class ChunkManager {
       this.terrainMaterials.delete(key);
     }
     st.trees?.dispose();
+    st.grass?.dispose();
     st.signs?.dispose();
     for (const d of st.disposables) d.dispose();
   }

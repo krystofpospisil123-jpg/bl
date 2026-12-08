@@ -349,3 +349,26 @@ function ringsPath(rings: number[][]): Path2D {
   }
   return p;
 }
+
+/**
+ * Spots for 3D grass tufts: a jittered 2 m grid over the painted chunk, kept where the ground
+ * is a light, clearly green meadow / lawn (not forest floor, fields, roads, water or paving).
+ * Returns flat [x, z, ...] in world metres.
+ */
+export function grassSpots(c: AnyCanvas, minX: number, minZ: number, chunkSize: number, size: number): Float32Array {
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  const img = g.getImageData(0, 0, size, size).data;
+  const out: number[] = [];
+  const step = 1.6, s = size / chunkSize;
+  let h = 12345 + Math.round(minX) * 31 + Math.round(minZ) * 17;
+  const rnd = () => ((h = (h * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+  for (let z = step / 2; z < chunkSize; z += step)
+    for (let x = step / 2; x < chunkSize; x += step) {
+      const px = x + (rnd() - 0.5) * step, pz = z + (rnd() - 0.5) * step;
+      const i = (Math.min(size - 1, Math.floor(pz * s)) * size + Math.min(size - 1, Math.floor(px * s))) * 4;
+      const r = img[i], gg = img[i + 1], b = img[i + 2];
+      const lum = 0.3 * r + 0.59 * gg + 0.11 * b;
+      if (gg > r + 6 && gg > b + 22 && lum > 72 && lum < 175) out.push(minX + px, minZ + pz);
+    }
+  return new Float32Array(out);
+}

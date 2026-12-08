@@ -3,7 +3,7 @@
 // right away, so nothing keeps unloaded chunks alive while the worker is busy.
 import * as THREE from 'three';
 import type { ChunkData } from './format.ts';
-import { paintGround } from './builders/groundTexture.ts';
+import { paintGround, grassSpots } from './builders/groundTexture.ts';
 import GroundWorker from './groundWorker.ts?worker&inline';
 
 type Done = (t: THREE.Texture | null) => void;
@@ -38,14 +38,14 @@ export class GroundPainter {
     try {
       if (typeof OffscreenCanvas !== 'undefined') {
         this.worker = new GroundWorker();
-        this.worker.onmessage = (e: MessageEvent<{ id: number; bitmap?: ImageBitmap; error?: string }>) => {
+        this.worker.onmessage = (e: MessageEvent<{ id: number; bitmap?: ImageBitmap; grass?: Float32Array; error?: string }>) => {
           const done = this.pending.get(e.data.id);
           this.pending.delete(e.data.id);
           if (!done) {
             e.data.bitmap?.close();
             return;
           }
-          done(e.data.bitmap ? makeTexture(e.data.bitmap) : null);
+          done(e.data.bitmap ? makeTexture(e.data.bitmap, e.data.grass) : null);
         };
         this.worker.onerror = () => this.disableWorker();
       }
@@ -97,7 +97,8 @@ export class GroundPainter {
         if (!this.worker) {
           const done = this.pending.get(id)!;
           this.pending.delete(id);
-          done(makeTexture(paintGround(data, minX, minZ, chunkSize, size, img, margin) as HTMLCanvasElement));
+          const cv = paintGround(data, minX, minZ, chunkSize, size, img, margin) as HTMLCanvasElement;
+          done(makeTexture(cv, size >= 1024 ? grassSpots(cv, minX, minZ, chunkSize, size) : undefined));
           img?.close();
           return;
         }
@@ -108,13 +109,15 @@ export class GroundPainter {
   }
 }
 
-function makeTexture(img: ImageBitmap | HTMLCanvasElement): THREE.Texture {
+/** `grass`: tuft spots found while painting (LOD 0 only), kept in userData.grass. */
+function makeTexture(img: ImageBitmap | HTMLCanvasElement, grass?: Float32Array): THREE.Texture {
   const tex = img instanceof HTMLCanvasElement ? new THREE.CanvasTexture(img) : new THREE.Texture(img);
   tex.flipY = false; // ImageBitmaps cannot be flipped on upload; canvases match that here
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
+  if (grass) tex.userData.grass = grass;
   // Free the bitmap's memory together with the texture.
   if (!(img instanceof HTMLCanvasElement)) tex.addEventListener('dispose', () => img.close());
   return tex;

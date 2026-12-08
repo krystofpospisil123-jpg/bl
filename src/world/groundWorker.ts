@@ -1,6 +1,6 @@
 // Web Worker: paints chunk ground textures off the main thread and returns ImageBitmaps.
 // Jobs are queued so that cancelled (stale) jobs can be skipped before they are painted.
-import { paintGround } from './builders/groundTexture.ts';
+import { paintGround, grassSpots } from './builders/groundTexture.ts';
 import type { ChunkData } from './format.ts';
 
 interface Job {
@@ -25,8 +25,9 @@ function run() {
   try {
     const canvas = paintGround(j.data, j.minX, j.minZ, j.chunkSize, j.size, j.photo, j.photoMargin) as OffscreenCanvas;
     j.photo?.close();
+    const grass = j.size >= 1024 ? grassSpots(canvas, j.minX, j.minZ, j.chunkSize, j.size) : undefined;
     const bitmap = canvas.transferToImageBitmap();
-    (self as unknown as Worker).postMessage({ id: j.id, bitmap }, [bitmap]);
+    (self as unknown as Worker).postMessage({ id: j.id, bitmap, grass }, grass ? [bitmap, grass.buffer] : [bitmap]);
   } catch (err) {
     (self as unknown as Worker).postMessage({ id: j.id, error: String(err) });
   }
