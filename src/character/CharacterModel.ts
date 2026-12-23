@@ -104,6 +104,11 @@ export class CharacterModel {
     this.drinkT = 0;
   }
 
+  dispose() {
+    this.crowd.dispose();
+    this.root.removeFromParent();
+  }
+
   /** Changes the clothes. */
   setOutfit(o: Outfit) {
     this.crowd.setOutfit(0, o);

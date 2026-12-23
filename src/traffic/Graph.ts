@@ -7,6 +7,8 @@ export interface Lane {
   dir: 1 | -1;
 }
 
+const CELL = 60;
+
 export class Graph {
   readonly edges: GraphEdge[];
   readonly nodes: number[];
@@ -34,6 +36,42 @@ export class Graph {
       if (fwdOk) this.out[e.a].push({ edge: i, dir: 1 });
       if (backOk && e.a !== e.b) this.out[e.b].push({ edge: i, dir: -1 });
     });
+  }
+
+  /** Grid cell "x,z" (CELL m) -> edges passing through it, built on first use. */
+  private cells?: Map<string, number[]>;
+  private nearCache = { key: '', edges: [] as number[], weights: [] as number[], total: 0 };
+
+  /**
+   * A random edge that passes within about `radius` m of (x, z), longer edges more often;
+   * -1 when there is none. The map is large, so picking from all edges would nearly always miss.
+   */
+  randomEdgeNear(x: number, z: number, radius: number): number {
+    if (!this.cells) {
+      this.cells = new Map();
+      this.edges.forEach((e, i) => {
+        const seen = new Set<string>();
+        for (let k = 0; k + 5 < e.pts.length; k += 3) {
+          const ax = e.pts[k], az = e.pts[k + 2], bx = e.pts[k + 3], bz = e.pts[k + 5];
+          const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 2)));
+          for (let j = 0; j <= n; j++) seen.add(`${Math.floor((ax + ((bx - ax) * j) / n) / CELL)},${Math.floor((az + ((bz - az) * j) / n) / CELL)}`);
+        }
+        for (const key of seen) this.cells!.get(key)?.push(i) ?? this.cells!.set(key, [i]);
+      });
+    }
+    const cx = Math.floor(x / CELL), cz = Math.floor(z / CELL), r = Math.ceil(radius / CELL);
+    const c = this.nearCache, key = `${cx},${cz},${r}`;
+    if (c.key !== key) {
+      const set = new Set<number>();
+      for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) for (const e of this.cells.get(`${cx + i},${cz + j}`) ?? []) set.add(e);
+      c.key = key;
+      c.edges = [...set];
+      c.weights = c.edges.map((e) => Math.min(this.length(e), radius * 2));
+      c.total = c.weights.reduce((a, b) => a + b, 0);
+    }
+    let pick = Math.random() * c.total;
+    for (let i = 0; i < c.edges.length; i++) if ((pick -= c.weights[i]) <= 0) return c.edges[i];
+    return c.edges[c.edges.length - 1] ?? -1;
   }
 
   length(edge: number): number {

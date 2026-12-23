@@ -65,6 +65,11 @@ export class RemotePlayer {
     group.add(this.person.root, this.tag);
   }
 
+  setNick(nick: string) {
+    this.nick = nick;
+    this.drawTag();
+  }
+
   private drawTag() {
     const g = this.tagCanvas.getContext('2d')!;
     g.clearRect(0, 0, 256, 72);
@@ -123,7 +128,7 @@ export class RemotePlayer {
   }
 
   private removeCar(clearKey = true) {
-    if (this.car) this.group.remove(this.car.root);
+    this.car?.dispose();
     this.car = null;
     if (clearKey) this.carKey = '';
     if (this.body && this.phys) this.phys.world.removeRigidBody(this.body);
@@ -168,6 +173,7 @@ export class RemotePlayer {
   dispose() {
     this.removeCar();
     this.group.remove(this.person.root, this.tag);
+    this.person.dispose();
     this.tag.material.map?.dispose();
     this.tag.material.dispose();
   }
@@ -210,7 +216,7 @@ export class Multiplayer {
       if (!p) {
         p = new RemotePlayer(pid, n, this.group, this.phys);
         this.players.set(pid, p);
-      } else if (p.nick !== n) p.nick = n;
+      } else if (p.nick !== n) p.setNick(n);
       p.push(st as NetState);
     });
     ch.on('broadcast', { event: 'hit' }, ({ payload }) => {

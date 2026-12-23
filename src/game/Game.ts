@@ -68,6 +68,18 @@ const EXIT_SPEED = 4;
 
 export type Mode = 'loading' | 'foot' | 'car' | 'fly';
 
+/** A car the player got out of for another one: it stays where it was and can be taken again. */
+interface LeftCar {
+  mesh: THREE.InstancedMesh;
+  collider: RAPIER.Collider;
+  pos: THREE.Vector3;
+  yaw: number;
+  look: Car['look'];
+  tuning: Car['tuning'];
+  garageCarId: string | null;
+  fuel: number;
+}
+
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -170,7 +182,7 @@ export class Game {
     new THREE.MeshBasicMaterial({ color: 0xb45cff, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, toneMapped: false }),
   );
   /** Cars the player left behind after stealing another one (static, with a collider). */
-  private leftCars: { mesh: THREE.Object3D; collider: RAPIER.Collider }[] = [];
+  private leftCars: LeftCar[] = [];
   private mouseFire = false;
   private crosshair = document.createElement('div');
   mode: Mode = 'loading';
@@ -208,7 +220,7 @@ export class Game {
     if (mobile) {
       this.chunks.useMobileProfile();
       this.touch = new TouchControls(this.input, {
-        atm: () => !!this.activities?.nearAtm() && !this.insideStore, rob: () => this.robberyAt !== null && !this.robbery, privatScene: () => !!this.privat?.cinematic, dealerAction: () => this.dealerAction, clubAction: () => this.clubAction, bowlingAction: () => this.bowlingAction, canEnterCar: () => this.canEnterCar, canSteal: () => this.canSteal, armed: () => this.weapon.equipped, nearBin: () => !!this.nearBin && !this.nearEntrance, nearEntrance: () => !!this.nearEntrance,
+        atm: () => !!this.activities?.nearAtm() && !this.insideStore, rob: () => this.robberyAt !== null && !this.robbery, privatScene: () => !!this.privat?.cinematic, dealerAction: () => this.dealerAction, clubAction: () => this.clubAction, bowlingAction: () => this.bowlingAction, canEnterCar: () => this.canEnterCar || !!this.nearLeftCar, canSteal: () => this.canSteal, armed: () => this.weapon.equipped, nearBin: () => !!this.nearBin && !this.nearEntrance, nearEntrance: () => !!this.nearEntrance,
       });
     }
     this.scene.add(this.chunks.root);
@@ -327,7 +339,7 @@ export class Game {
       this.police.onZap = (pos) => this.sound.zap(THREE.MathUtils.clamp(1 - pos.distanceTo(this.focus) / 40, 0.2, 1));
       this.police.onCopKilled = (pos) => this.pickups.drop(pos, 150 + Math.round(Math.random() * 10) * 20);
       this.weapon.onCrime = (amount, reason) => this.police?.report(amount, reason);
-      this.weapon.onShot = () => this.sound.gunshot();
+      this.weapon.onShot = (id) => this.sound.gunshot(id);
       this.weapon.onEmpty = () => {
         this.sound.click();
         this.say('Došly náboje – kup je v obchodě se zbraněmi');
@@ -454,9 +466,15 @@ export class Game {
     return this.camera.position;
   }
 
+  /** One of the cars the player left behind, within reach (F gets back into it). */
+  get nearLeftCar(): LeftCar | null {
+    if (this.mode !== 'foot' || this.insideStore || this.canEnterCar || !this.player) return null;
+    return this.leftCars.find((l) => l.pos.distanceTo(this.player!.position) < ENTER_DISTANCE) ?? null;
+  }
+
   /** A traffic car close enough to steal (on foot, when not next to your own car). */
   get canSteal(): boolean {
-    return this.mode === 'foot' && !this.insideStore && !this.canEnterCar && !!this.player && !!this.traffic?.stealable(this.player.position);
+    return this.mode === 'foot' && !this.insideStore && !this.canEnterCar && !this.nearLeftCar && !!this.player && !!this.traffic?.stealable(this.player.position);
   }
 
   /** True when the player can press F to get into the car. */
@@ -481,7 +499,12 @@ export class Game {
     if (mode === this.mode) return;
     this.mode = mode;
     this.fly.enabled = mode === 'fly';
-    if (mode === 'fly') this.fly.syncFromCamera();
+    if (mode === 'fly') {
+      // The chase camera widens the view at speed; the free camera starts from the normal one.
+      this.camera.fov = 60;
+      this.camera.updateProjectionMatrix();
+      this.fly.syncFromCamera();
+    }
     if (mode === 'foot' || mode === 'car') {
       this.playMode = mode;
       this.chase?.setStyle(mode === 'car' ? CAR_STYLE : FOOT_STYLE);
@@ -532,6 +555,38 @@ export class Game {
     this.setMode('foot');
   }
 
+  /** Remembers the fuel of the garage car you are about to leave (each car has its own tank). */
+  private storeFuel() {
+    if (this.garageCarId && this.activities) void this.account.updateCar(this.garageCarId, { fuel: this.activities.fuel });
+  }
+
+  private setFuel(fuel: number) {
+    if (this.activities) this.activities.fuel = fuel;
+  }
+
+  /** Back into a car left behind earlier, with its own look, tuning and fuel. */
+  private takeLeftCar(l: LeftCar) {
+    if (!this.car) return;
+    this.removeLeftCar(l);
+    this.leaveCarBehind();
+    this.car.setLook(l.look.color, l.look.type);
+    this.car.tuning = l.tuning;
+    this.car.applyTuning();
+    this.garageCarId = this.account.cars.some((c) => c.id === l.garageCarId) ? l.garageCarId : null;
+    this.lastSavedCar = this.carKey();
+    this.setFuel(l.fuel);
+    this.car.reset(l.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), l.yaw);
+    this.enterCar();
+    this.chase?.setYaw(l.yaw);
+  }
+
+  private removeLeftCar(l: LeftCar) {
+    this.leftCars.splice(this.leftCars.indexOf(l), 1);
+    this.scene.remove(l.mesh);
+    l.mesh.dispose();
+    this.physics!.world.removeCollider(l.collider, false);
+  }
+
   /** Takes the traffic car next to the player; the old car stays parked where it was. */
   private steal() {
     const c = this.traffic?.stealable(this.player!.position);
@@ -541,6 +596,7 @@ export class Game {
     this.car.setLook(t.color, t.type);
     this.car.tuning = stockTuning(); // a stolen car comes without your tuning
     this.garageCarId = null;
+    this.setFuel(0.3 + Math.random() * 0.65);
     this.car.applyTuning();
     this.car.reset(t.position.clone().add(new THREE.Vector3(0, 0.2, 0)), t.yaw);
     this.enterCar();
@@ -625,6 +681,8 @@ export class Game {
       case 'gt':
       case 'rs': {
         if (!this.car) return 'Auto ještě není';
+        this.storeFuel();
+        this.setFuel(1);
         this.car.setLook(cmd === 'rosso' ? 0xc4161c : cmd === 'gt' ? 0xd8dcde : 0x1f5fa8, cmd);
         this.car.tuning = stockTuning();
         this.car.applyTuning();
@@ -714,6 +772,8 @@ export class Game {
     }
     this.leaveStore();
     const car = this.car;
+    this.storeFuel();
+    this.setFuel(1);
     car.setLook(color, o.type);
     car.tuning = stockTuning();
     car.applyTuning();
@@ -974,13 +1034,12 @@ export class Game {
         .setTranslation(car.position.x, car.position.y + 0.1, car.position.z)
         .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }),
     );
-    this.leftCars.push({ mesh, collider });
-    if (this.leftCars.length > 4) {
-      const old = this.leftCars.shift()!;
-      this.scene.remove(old.mesh);
-      (old.mesh as THREE.InstancedMesh).dispose();
-      phys.world.removeCollider(old.collider, false);
-    }
+    this.storeFuel();
+    this.leftCars.push({
+      mesh, collider, pos: car.position.clone(), yaw: car.yaw, look: { ...car.look }, tuning: { ...car.tuning },
+      garageCarId: this.garageCarId, fuel: this.activities?.fuel ?? 1,
+    });
+    if (this.leftCars.length > 4) this.removeLeftCar(this.leftCars[0]);
   }
 
   /** Slow motion for a moment (big crash, stunt jump). */
@@ -1095,6 +1154,7 @@ export class Game {
     this.health = p.health > 5 ? p.health : 100;
     const saved = this.account.cars.find((c) => c.id === p.active_car);
     if (saved) this.useGarageCar(saved);
+    if (p.fuel !== undefined) this.setFuel(p.fuel);
     this.lastSavedCar = this.carKey();
     if (p.pos) {
       const { x, z, yaw } = p.pos;
@@ -1116,6 +1176,8 @@ export class Game {
   /** Changes the car to one from the garage (look and tuning). */
   private useGarageCar(c: GarageCar) {
     const car = this.car!;
+    this.storeFuel();
+    this.setFuel(c.fuel ?? 1);
     car.setLook(c.color, c.type);
     car.tuning = { ...stockTuning(), ...c.tuning };
     car.applyTuning();
@@ -1134,7 +1196,7 @@ export class Game {
     const src = this.mode === 'car' ? this.car! : this.player!;
     const pos = e ? { x: e.x + e.nx * 1.6, y: e.y, z: e.z + e.nz * 1.6, yaw: Math.atan2(e.nx, e.nz), inCar: false }
       : { x: src.position.x, y: src.position.y, z: src.position.z, yaw: src.yaw, inCar: !onFoot };
-    return { money: Math.round(a.money), weapons: [...a.owned], ammo: { ...a.ammo }, health: Math.round(this.health), pos };
+    return { money: Math.round(a.money), weapons: [...a.owned], ammo: { ...a.ammo }, health: Math.round(this.health), pos, fuel: this.activities?.fuel ?? 1 };
   }
 
   /** Saves the profile (and the tuning of the garage car you drive). */
@@ -1142,6 +1204,7 @@ export class Game {
     this.saveClock = 0;
     if (!this.player || !this.car || this.mode === 'loading' || this.fading) return;
     const jobs: Promise<unknown>[] = [this.account.save({ ...this.saveState(), active_car: this.garageCarId })];
+    this.storeFuel();
     const key = this.carKey();
     if (this.garageCarId && key !== this.lastSavedCar) {
       this.lastSavedCar = key;
@@ -1165,10 +1228,17 @@ export class Game {
     return `${res.name} je zaparkované v garáži. Teď je tvoje.`;
   }
 
+  /** A garage car brought to you must not also stand where you left it. */
+  private dropLeftCopy(id: string) {
+    const l = this.leftCars.find((x) => x.garageCarId === id);
+    if (l) this.removeLeftCar(l);
+  }
+
   private takeOutCar(c: GarageCar): string {
     if (!this.car) return '';
     const lost = !this.garageCarId;
     this.useGarageCar(c);
+    this.dropLeftCopy(c.id);
     this.lastSavedCar = this.carKey();
     this.saveSoon();
     return `Vyjíždíš s: ${carTitle(c)}.${lost ? ' Neuložené auto jsi nechal odtáhnout.' : ''}`;
@@ -1181,7 +1251,7 @@ export class Game {
     if (this.mode === 'car') return 'Nejdřív vystup z auta.';
     if (this.insideStore) return 'Nejdřív vyjdi z obchodu.';
     if (this.police?.wanted) return 'Teď ne – hledá tě policie.';
-    const before = { look: { ...this.car.look }, tuning: { ...this.car.tuning }, id: this.garageCarId };
+    const before = { look: { ...this.car.look }, tuning: { ...this.car.tuning }, id: this.garageCarId, fuel: this.activities?.fuel ?? 1 };
     this.useGarageCar(c);
     const msg = this.callCar(false, true);
     if (!msg.startsWith('Auto přijelo')) {
@@ -1190,8 +1260,10 @@ export class Game {
       this.car.tuning = before.tuning;
       this.car.applyTuning();
       this.garageCarId = before.id;
+      this.setFuel(before.fuel);
       return msg;
     }
+    this.dropLeftCopy(c.id);
     this.saveSoon();
     return `${carTitle(c)} přijelo kousek od tebe (je na mapě).`;
   }
@@ -1456,6 +1528,7 @@ export class Game {
   /** From the free camera: put the player (and the car beside them) under the camera. */
   private landHere() {
     if (!this.player || !this.car) return;
+    this.insideStore = null; // the player is put down outside
     const c = this.camera.position;
     const yaw = this.fly.yaw + Math.PI; // face where the camera was looking
     const feetY = this.surfaceBelow(c.x, c.z, c.y) + 0.1;
@@ -1481,24 +1554,26 @@ export class Game {
 
   private handleKeys() {
     const k = this.input;
+    // The menu (start, pause) has the keyboard: nothing in the game may react behind it.
+    if (this.paused || this.mode === 'loading') return;
     if (k.justPressed('Tab') && (this.mode === 'foot' || this.mode === 'car')) this.phone.toggle();
     if (this.phone.isOpen) {
       // Digits, Enter and Backspace go to the phone (quick dial, keypad, back) instead of viewpoints.
       for (const code of PHONE_KEYS) if (k.justPressed(code)) this.phone.key(code);
       if (this.mode !== 'foot' && this.mode !== 'car') this.phone.toggle(false);
-    } else VIEWPOINTS.forEach((v, i) => k.justPressed(v.key) && this.goTo(i));
+    } else if (this.mode === 'fly') VIEWPOINTS.forEach((v, i) => k.justPressed(v.key) && this.goTo(i));
     if (k.justPressed('KeyO')) this.env.sun.castShadow = !this.env.sun.castShadow;
     if (k.justPressed('KeyM') && !k.down('ShiftLeft', 'ShiftRight')) this.minimap?.toggle();
     if (k.justPressed('KeyP') && this.car) {
       if (this.mode === 'fly') this.landHere();
-      else if (this.mode !== 'loading') {
-        this.camera.fov = 60;
-        this.setMode('fly');
-      }
+      else if (this.insideStore) this.say('Volná kamera jde zapnout jen venku');
+      else if (this.police?.wanted) this.say('Volná kamera teď nejde – hledá tě policie');
+      else this.setMode('fly');
     }
     if (k.justPressed('KeyF') && this.stun <= 0) {
       if (this.mode === 'car') this.exitCar();
       else if (this.canEnterCar) this.enterCar();
+      else if (this.nearLeftCar) this.takeLeftCar(this.nearLeftCar);
       else if (this.privat?.cinematic) this.privat.skip();
       else if (this.robberyAt !== null && !this.robbery) this.holdUp();
       else if (this.bowlingAction) this.bowlingDo();
@@ -1509,7 +1584,12 @@ export class Game {
       else if (this.mode === 'foot' && this.nearEntrance) this.enterStore(this.nearEntrance);
       else if (this.mode === 'foot') this.searchBin();
     }
-    if (k.justPressed('KeyR') && this.car && this.mode === 'car') this.car.reset(undefined, this.car.yaw);
+    if (k.justPressed('KeyR') && this.car && this.mode === 'car' && performance.now() - this.rightedAt > 1000) {
+      // Back on its wheels on the surface below, not higher and higher into the air.
+      this.rightedAt = performance.now();
+      const p = this.car.position;
+      this.car.reset(new THREE.Vector3(p.x, this.surfaceBelow(p.x, p.z, p.y + 0.5) + 1, p.z), this.car.yaw);
+    }
     if (k.justPressed('KeyJ') && (this.mode === 'car' || this.mode === 'foot') && !this.insideStore) this.activities?.toggleMenu();
     if (k.justPressed('KeyC') && this.mode === 'car') {
       this.cinematic = !this.cinematic;
@@ -1532,6 +1612,8 @@ export class Game {
     const realDt = Math.min(this.timer.getDelta(), 0.1);
     if (this.timeScale < 1 && performance.now() > this.slowUntil) this.timeScale = Math.min(1, this.timeScale + realDt * 2.5);
     const dt = realDt * this.timeScale;
+    /** Game time: stands still in the pause menu. */
+    const gameDt = this.paused ? 0 : dt;
     if (this.notice && performance.now() > this.noticeUntil) this.notice = '';
     this.handleKeys();
 
@@ -1547,6 +1629,8 @@ export class Game {
       // Interior halls have their own permanent colliders.
       const ready = streamed || !!this.insideStore;
       if (!this.car && streamed && this.mode === 'loading') this.spawn();
+      // The parked car waits where it is while the ground under it is not loaded.
+      if (this.car) this.car.frozen = this.mode !== 'car' && !this.physics.hasGround(this.car.position.x, this.car.position.z, 3);
       if (this.car && this.player && !this.paused) this.simulate(dt, ready);
     }
 
@@ -1564,10 +1648,10 @@ export class Game {
       this.mouse.take();
     }
 
-    this.drunkEffects(dt);
+    this.drunkEffects(gameDt);
     const cam = this.camera.position;
     timeUniform.value += dt;
-    this.dayNight.update(this.insideStore ? 0 : dt, this.camera, timeUniform.value);
+    this.dayNight.update(this.insideStore ? 0 : gameDt, this.camera, timeUniform.value);
     this.env.update(this.camera, cam.y - this.heights.sample(cam.x, cam.z), timeUniform.value);
     this.lampCheck -= dt;
     if (this.lampCheck <= 0) {
@@ -1580,20 +1664,20 @@ export class Game {
     this.pipeline.setNight(this.dayNight.night);
     this.sound.setRain(this.insideStore ? 0 : this.dayNight.raining);
     this.sound.radio.update(this.mode === 'car', this.sound.muted);
-    if (this.mode === 'car' || this.mode === 'foot') this.activities?.update(dt);
+    if (!this.paused && (this.mode === 'car' || this.mode === 'foot')) this.activities?.update(dt);
     // Start watching the frame rate once the world around the player has loaded.
     if (!this.autoQualityArmed && this.mode !== 'loading' && this.chunks.stats().queued === 0) {
       this.autoQualityArmed = true;
       this.pipeline.resetAuto(true);
     }
-    this.pipeline.render(dt);
+    this.pipeline.render(dt, realDt);
     this.menu?.update();
     this.phone.update();
     this.homeGarage.update(timeUniform.value);
     this.mp.update(dt, this.netState());
-    if ((this.mode === 'foot' || this.mode === 'car') && (this.saveClock += dt) > 20) void this.saveGame();
+    if ((this.mode === 'foot' || this.mode === 'car') && (this.saveClock += gameDt) > 20) void this.saveGame();
     if (!this.paused) this.effects.update(dt, this.renderer.getDrawingBufferSize(this.tmpSize).y);
-    this.hud.update(dt);
+    this.hud.update(realDt);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.4);
     // Slow recovery when nobody has hurt the player for a while.
     if (!this.paused && this.health > 0 && this.health < 100 && performance.now() - this.lastHurt > 8000) this.health = Math.min(100, this.health + dt * 2);
@@ -1681,17 +1765,19 @@ export class Game {
       const police = this.police;
       if (police) {
         const target = driving
-          ? { position: car.position, speed: car.speed, inCar: true, stunned: false }
-          : { position: player.position, speed: player.speed, inCar: false, stunned: player.stunned };
+          ? { position: car.position, yaw: car.yaw, speed: car.speed, inCar: true, stunned: false }
+          : { position: player.position, yaw: player.yaw, speed: player.speed, inCar: false, stunned: player.stunned };
         this.guard('police', () => police.update(dt, target), () => police.clear());
       }
     }
 
     // Only simulate while the ground around the player exists.
     if (groundReady) {
+      const onGround = !!this.insideStore || this.physics!.hasGround(player.position.x, player.position.z);
       this.physics!.step(dt, (h) => {
         car.control(carInput, h);
-        player.control(moveInput, h);
+        // In the free camera the player may stand where the ground is not loaded: wait there.
+        if (onGround) player.control(moveInput, h);
       });
     }
     const alpha = this.physics!.alpha;
@@ -1708,7 +1794,7 @@ export class Game {
       camera: this.camera, muzzle: aiming ? player.model.muzzle() : player.position, playerFeet: player.position,
       phys: this.physics!, exclude: player.body, pedestrians: this.pedestrians, traffic: this.traffic, police: this.police,
       players: [...this.mp.players.values()].map((p) => ({
-        pos: p.position, inCar: p.mode === 'car', hit: (dmg: number) => this.mp.hit(p.id, p.mode === 'car' ? dmg * 0.5 : dmg, 'shot'),
+        pos: p.position, turn: p.quaternion, inCar: p.mode === 'car', hit: (dmg: number) => this.mp.hit(p.id, p.mode === 'car' ? dmg * 0.5 : dmg, 'shot'),
       })),
     });
     // Traffic signs have no collider: the car knocks them over (they stand up again later).
@@ -1826,6 +1912,7 @@ export class Game {
     if (player.isActive && below(player.position)) player.teleport(new THREE.Vector3(player.position.x, this.heights.sample(player.position.x, player.position.z) + 0.5, player.position.z));
   }
 
+  private rightedAt = -1e9;
   private guardErrors = new Map<string, number>();
 
   private guard(name: string, run: () => void, recover: () => void) {

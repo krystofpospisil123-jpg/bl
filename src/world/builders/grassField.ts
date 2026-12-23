@@ -1,4 +1,4 @@
-// Dense grass around the camera (graphics preview): patches of thin curved blades at the grass
+// Dense grass around the camera (realistic graphics): patches of thin curved blades at the grass
 // spots of the nearby chunks. The set follows the camera, blades shrink away at the edge.
 import * as THREE from 'three';
 import type { HeightField } from '../HeightField.ts';

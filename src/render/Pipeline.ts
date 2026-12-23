@@ -39,7 +39,8 @@ export class Pipeline {
   set(q: Quality, auto: boolean) {
     this.quality = q;
     settings.quality = q;
-    saveSettings();
+    // An automatic step-down lasts for this visit only: one slow start must not lower it for good.
+    if (!auto) saveSettings();
     this.apply();
     this.onQualityChange?.(q, auto);
   }
@@ -101,13 +102,14 @@ export class Pipeline {
     this.composer?.setSize(w, h);
   }
 
-  render(dt: number) {
+  /** `realDt`: the true frame time (the game's own time slows down in slow motion). */
+  render(dt: number, realDt = dt) {
     // Count all passes of a frame in renderer.info (shown in the HUD).
     this.renderer.info.autoReset = false;
     this.renderer.info.reset();
     if (this.composer) this.composer.render(dt);
     else this.renderer.render(this.scene, this.camera);
-    this.watchFps(dt);
+    this.watchFps(realDt);
   }
 
   /** Steps the quality down once if the first seconds after loading run too slowly. */

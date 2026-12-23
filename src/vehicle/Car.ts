@@ -47,7 +47,23 @@ export class Car {
     return up.y < 0.3;
   }
 
+  /**
+   * Stops simulating a parked car while the ground under it is not loaded (the player is far
+   * away): without this it fell through the world.
+   */
+  set frozen(on: boolean) {
+    if (on === !this.body.isEnabled()) return;
+    if (on) {
+      this.body.setLinvel({ x: 0, y: 0, z: 0 }, false);
+      this.body.setAngvel({ x: 0, y: 0, z: 0 }, false);
+      this.prevVel.set(0, 0, 0);
+      this.snapNext = true;
+    }
+    this.body.setEnabled(!on);
+  }
+
   control(input: CarInput, dt: number) {
+    if (!this.body.isEnabled()) return;
     // Remember the pose before this step (called once per fixed step).
     const t = this.physics.body.translation(), r = this.physics.body.rotation();
     this.prevPos.set(t.x, t.y, t.z);

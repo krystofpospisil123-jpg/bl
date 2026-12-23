@@ -173,9 +173,19 @@ export class Sound {
     this.burst(0.45 * volume, 9000, 0.5);
   }
 
-  /** Pistol shot: a sharp crack and a lower boom. */
-  gunshot(volume = 1) {
+  /** Gunshot: the pistol cracks, the sub-machine gun is short and light, the shotgun booms. */
+  gunshot(weapon: 'pistol' | 'smg' | 'shotgun' = 'pistol', volume = 1) {
     if (!this.ctx) return;
+    if (weapon === 'smg') {
+      this.burst(0.65 * volume, 7500, 0.05);
+      this.burst(0.4 * volume, 1100, 0.12);
+      return;
+    }
+    if (weapon === 'shotgun') {
+      this.burst(1 * volume, 3200, 0.16);
+      this.burst(1 * volume, 320, 0.6);
+      return;
+    }
     this.burst(0.9 * volume, 6000, 0.09);
     this.burst(0.7 * volume, 700, 0.3);
   }

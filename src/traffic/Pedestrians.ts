@@ -84,7 +84,8 @@ export class Pedestrians {
   private spawn(focus: THREE.Vector3, minDist: number) {
     const g = this.graph;
     for (let attempt = 0; attempt < 30; attempt++) {
-      const ei = Math.floor(Math.random() * g.edges.length);
+      const ei = g.randomEdgeNear(focus.x, focus.z, SPAWN_MAX);
+      if (ei < 0) return;
       const lanes = g.out[g.edges[ei].a].filter((l) => l.edge === ei);
       if (!lanes.length) continue;
       const lane = lanes[0];

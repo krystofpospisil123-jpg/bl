@@ -6,6 +6,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsWorld } from '../physics/PhysicsWorld.ts';
 import type { HeightField } from '../world/HeightField.ts';
 import { Graph, type Lane } from './Graph.ts';
+import { carsTouch } from './contact.ts';
 import { bakeCarGeometries, CAR_COLORS } from '../vehicle/CarModel.ts';
 import { lacquer } from '../render/realism.ts';
 import { CAR_SPEC } from '../vehicle/CarPhysics.ts';
@@ -112,7 +113,8 @@ export class Traffic {
   private spawn(focus: THREE.Vector3, minDist: number) {
     const g = this.graph;
     for (let attempt = 0; attempt < 30; attempt++) {
-      const ei = Math.floor(Math.random() * g.edges.length);
+      const ei = g.randomEdgeNear(focus.x, focus.z, SPAWN_MAX);
+      if (ei < 0) return;
       const e = g.edges[ei];
       if (e.kind === 'service' && Math.random() < 0.85) continue;
       const lanes = g.out[e.a].concat(g.out[e.b]).filter((l) => l.edge === ei);
@@ -187,16 +189,17 @@ export class Traffic {
   }
 
   /** Called when the player crashes into AI cars: they stop for a while. */
-  private checkPlayerHits(playerCar?: { position: THREE.Vector3; speed: number }) {
+  private checkPlayerHits(playerCar?: { position: THREE.Vector3; yaw: number; speed: number }) {
     if (!playerCar || Math.abs(playerCar.speed) < 3) return;
     for (const c of this.cars) {
-      if (c.pos.distanceTo(playerCar.position) >= 4.6) continue;
+      // Real contact only: driving past an oncoming car is not a crash.
+      if (!carsTouch(playerCar, { position: c.pos, yaw: c.yaw })) continue;
       if (c.stunnedFor === 0) this.onRam?.();
       c.stunnedFor = 4;
     }
   }
 
-  update(dt: number, focus: THREE.Vector3, obstacles: Obstacle[], playerCar?: { position: THREE.Vector3; speed: number }) {
+  update(dt: number, focus: THREE.Vector3, obstacles: Obstacle[], playerCar?: { position: THREE.Vector3; yaw: number; speed: number }) {
     if (!this.enabled) {
       while (this.cars.length) this.remove(this.cars[0]);
       this.render();

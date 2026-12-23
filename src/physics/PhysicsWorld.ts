@@ -78,6 +78,17 @@ export class PhysicsWorld {
     return focusReady;
   }
 
+  /** Is there ground (chunk colliders) under a spot and `margin` m around it? */
+  hasGround(x: number, z: number, margin = 0): boolean {
+    const { chunkSize: S, chunksX, chunksZ, bounds } = this.m;
+    for (const ox of [-margin, margin]) for (const oz of [-margin, margin]) {
+      const cx = Math.floor((x + ox - bounds.minX) / S), cz = Math.floor((z + oz - bounds.minZ) / S);
+      if (cx < 0 || cz < 0 || cx >= chunksX || cz >= chunksZ) continue; // beyond the edge of the map
+      if (!this.chunkColliders.has(`${cx},${cz}`)) return false;
+    }
+    return true;
+  }
+
   private buildChunk(src: PhysicsChunkSource): RAPIER.Collider[] {
     const cols: RAPIER.Collider[] = [];
     const n = src.n, cells = n - 1;

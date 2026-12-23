@@ -105,6 +105,8 @@ const OUTFITS: Outfit[] = [
 
 interface Rival { model: CarModel; dist: number; speed: number; top: number; done: number | null }
 
+/** Price of a litre of petrol (Kč). */
+const LITRE = 39;
 const BANK_KEY = 'blansko-bank';
 const COLLECT_KEY = 'blansko-sosky';
 const RACE_KEY = 'blansko-race-best';
@@ -127,12 +129,16 @@ export class Activities {
   private towCar: CarModel | null = null;
   private pose = restPose();
 
+  /** Bridge points of the road graph -> height of the deck. */
+  private decks = new Map<string, number>();
+
   // Races
   private race: { def: RaceDef; idx: number; route: number[]; cum: number[]; checkpoints: number[]; next: number; stage: 'to-start' | 'wait' | 'count' | 'run'; t: number; wait: number; rivals: Rival[]; player: number } | null = null;
   private raceMarker = new Marker(0xb45cff, 5, 60);
   private best: Record<string, number> = JSON.parse(read(RACE_KEY, '{}'));
 
   // Fuel, ATMs
+  /** Fuel of the car you drive (0..1); the game swaps it when you change cars. */
   fuel = 1;
   private stations: Poi[] = [];
   private atms: Poi[] = [];
@@ -158,7 +164,13 @@ export class Activities {
     this.raceMarker.hide();
     this.passenger.setOutfit(0, OUTFITS[0]);
     this.passenger.count = 0;
+    // OSM maps many of these inside the building: use the spot outside where you can get to them.
+    pois = pois.map((p) => ({ ...p, x: p.ax ?? p.x, z: p.az ?? p.z }));
     this.stations = pois.filter((p) => p.kind === 'fuel');
+    // Height of the road deck where it runs over a bridge.
+    for (const e of drive.edges) for (let i = 0; i < e.pts.length; i += 3) {
+      if (e.pts[i + 1] > heights.sample(e.pts[i], e.pts[i + 2]) + 1.5) this.decks.set(deckKey(e.pts[i], e.pts[i + 2]), e.pts[i + 1]);
+    }
     this.atms = [...pois.filter((p) => p.kind === 'bank' || p.kind === 'atm'), ...this.stations];
     // 40 statues spread over the map at walkable places, deterministic.
     const n = walk.nodes.length / 3;
@@ -192,19 +204,21 @@ export class Activities {
 
   /** A random point on a road 'min'..'max' metres (straight line) from p. */
   private roadPoint(p: THREE.Vector3, min: number, max: number): { x: number; z: number } | null {
-    const E = this.drive.edges;
-    for (let tries = 0; tries < 400; tries++) {
-      const e = E[Math.floor(Math.random() * E.length)];
+    // Collect every fitting point first: random picks over the whole map often found none in the outskirts.
+    const found: { x: number; z: number }[] = [];
+    for (const e of this.drive.edges) {
       if (e.kind === 'service') continue;
-      const k = Math.floor(Math.random() * (e.pts.length / 3)) * 3;
-      const x = e.pts[k], z = e.pts[k + 2], d = Math.hypot(x - p.x, z - p.z);
-      if (d >= min && d <= max) return { x, z };
+      for (let k = 0; k < e.pts.length; k += 3) {
+        const x = e.pts[k], z = e.pts[k + 2], d = Math.hypot(x - p.x, z - p.z);
+        if (d >= min && d <= max) found.push({ x, z });
+      }
     }
-    return null;
+    return found[Math.floor(Math.random() * found.length)] ?? null;
   }
 
+  /** Ground height; at a bridge point of the road graph, the deck. */
   private ground(x: number, z: number) {
-    return this.heights.sample(x, z);
+    return this.decks.get(deckKey(x, z)) ?? this.heights.sample(x, z);
   }
 
   /** Map marks for the minimap / big map. */
@@ -305,7 +319,7 @@ export class Activities {
       this.passenger.count = 1;
     } else this.passenger.count = 0;
     if (j.kind === 'tow' && j.stage === 'pickup') {
-      this.towCar?.root.removeFromParent();
+      this.towCar?.dispose();
       const types: CarType[] = ['hatch', 'liftback', 'estate', 'city'];
       this.towCar = new CarModel([0x8a2f2f, 0x3a4a6a, 0xb3b7bc, 0x2f6a3a][Math.floor(Math.random() * 4)], types[Math.floor(Math.random() * types.length)]);
       this.towCar.wheelAnchors?.forEach((a, k) => this.towCar!.wheels[k].position.copy(a));
@@ -317,7 +331,7 @@ export class Activities {
 
   private setTow(on: boolean) {
     if (!on && this.towCar) {
-      this.towCar.root.removeFromParent();
+      this.towCar.dispose();
       this.towCar = null;
     }
   }
@@ -339,7 +353,9 @@ export class Activities {
     if (this.towCar && j.stage === 'drop' && car) {
       const back = new THREE.Vector3(-Math.sin(car.yaw), 0, -Math.cos(car.yaw)).multiplyScalar(6.2);
       const tp = car.position.clone().add(back);
-      this.towCar.root.position.set(tp.x, this.ground(tp.x, tp.z) - CAR_GROUND + 0.15, tp.z);
+      // On a bridge the towed car stays level with yours instead of sinking to the ground below.
+      const terrain = this.heights.sample(tp.x, tp.z), level = car.position.y - 0.74;
+      this.towCar.root.position.set(tp.x, (car.grounded && level > terrain + 1.5 ? level : terrain) - CAR_GROUND + 0.15, tp.z);
       this.towCar.root.rotation.set(-0.08, car.yaw, 0);
     }
     if (j.stage === 'drop' && j.limit) {
@@ -415,7 +431,7 @@ export class Activities {
   }
 
   /** Point and heading at distance d along the race route. */
-  private along(d: number): { x: number; z: number; yaw: number; curve: number } {
+  private along(d: number): { x: number; y: number; z: number; yaw: number; curve: number } {
     const r = this.race!;
     const c = r.cum;
     let i = 1;
@@ -427,7 +443,11 @@ export class Activities {
     const yaw2 = Math.atan2(r.route[j * 2] - bx, r.route[j * 2 + 1] - bz);
     let curve = Math.abs(yaw2 - yaw);
     if (curve > Math.PI) curve = 2 * Math.PI - curve;
-    return { x: ax + (bx - ax) * t, z: az + (bz - az) * t, yaw, curve };
+    // On a bridge follow the deck, elsewhere the terrain.
+    const x = ax + (bx - ax) * t, z = az + (bz - az) * t, terrain = this.heights.sample(x, z);
+    const deck = this.ground(ax, az) * (1 - t) + this.ground(bx, bz) * t;
+    const bridge = this.decks.has(deckKey(ax, az)) || this.decks.has(deckKey(bx, bz));
+    return { x, y: bridge ? Math.max(terrain, deck) : terrain, z, yaw, curve };
   }
 
   private updateRace(dt: number) {
@@ -490,7 +510,7 @@ export class Activities {
       const side = [-3.4, 3.4, 0][k] ?? 0;
       const back = rv.dist < 0 ? [0, 0, 7.5][k] ?? 0 : 0;
       const x = a.x + Math.cos(a.yaw) * side - Math.sin(a.yaw) * back, z = a.z - Math.sin(a.yaw) * side - Math.cos(a.yaw) * back;
-      rv.model.root.position.set(x, this.ground(x, z) - CAR_GROUND, z);
+      rv.model.root.position.set(x, (a.y > this.heights.sample(a.x, a.z) + 0.6 ? a.y : this.heights.sample(x, z)) - CAR_GROUND, z);
       rv.model.root.rotation.set(0, a.yaw, 0);
       for (const w of rv.model.wheels) w.rotation.x += rv.speed * dt / 0.33;
     }
@@ -499,7 +519,7 @@ export class Activities {
     // Checkpoints: the next one glows; the rest of the route is the GPS line.
     const cp = r.checkpoints[r.next];
     const c = this.along(cp);
-    this.raceMarker.place(c.x, this.ground(c.x, c.z), c.z);
+    this.raceMarker.place(c.x, c.y, c.z);
     this.raceMarker.pulse(this.time * 2);
     let i = 0;
     while (i < r.cum.length && r.cum[i] < cp) i++;
@@ -517,7 +537,7 @@ export class Activities {
 
   private endRace(place: number | null) {
     const r = this.race!;
-    for (const rv of r.rivals) rv.model.root.removeFromParent();
+    for (const rv of r.rivals) rv.model.dispose();
     this.raceMarker.hide();
     this.race = null;
     this.ctx.setRoute(null, '');
@@ -578,7 +598,7 @@ export class Activities {
   private fuelDismissed = false;
 
   private fuelPrice() {
-    return Math.round((1 - this.fuel) * 50 * 39); // 50 l tank, 39 Kč/l
+    return Math.round((1 - this.fuel) * 50 * LITRE); // 50 l tank
   }
 
   openAtm() {
@@ -603,6 +623,7 @@ export class Activities {
       this.panel.innerHTML = `<h2>⛽ Čerpací stanice</h2>
         <div class="gauge"><u style="width:${Math.round(this.fuel * 100)}%"></u></div><p>V nádrži: ${Math.round(this.fuel * 50)} l z 50 l</p>
         <button data-a="fill" ${price < 1 || this.ctx.money() < price ? 'disabled' : ''}>Natankovat plnou (${formatKc(price)})</button>
+        ${price >= 1 && this.ctx.money() < price ? `<button data-a="some" ${this.ctx.money() < LITRE ? 'disabled' : ''}>Natankovat, na co mám (${Math.floor(this.ctx.money() / LITRE)} l)</button>` : ''}
         <button data-a="wash" ${this.ctx.money() < 150 ? 'disabled' : ''}>Myčka – umýt a opravit plechy (150 Kč)</button>
         <button data-a="close" class="x">Odjet</button>${msg ? `<p class="msg">${msg}</p>` : ''}`;
     } else if (this.panelOpen === 'atm') {
@@ -639,6 +660,13 @@ export class Activities {
         this.fuel = 1;
         this.ctx.sound('cash');
         return this.renderPanel(`Natankováno za ${formatKc(price)}.`);
+      }
+      case 'some': {
+        const litres = Math.min(Math.floor(this.ctx.money() / LITRE), (1 - this.fuel) * 50);
+        this.ctx.addMoney(-Math.round(litres * LITRE));
+        this.fuel = Math.min(1, this.fuel + litres / 50);
+        this.ctx.sound('cash');
+        return this.renderPanel(`Natankováno ${Math.round(litres)} l.`);
       }
       case 'wash':
         this.ctx.addMoney(-150);
@@ -776,6 +804,8 @@ export class Activities {
     return this.race?.stage === 'run' || !!this.job?.limit;
   }
 }
+
+const deckKey = (x: number, z: number) => `${x.toFixed(1)},${z.toFixed(1)}`;
 
 function fmtTime(s: number) {
   const m = Math.floor(s / 60), r = s - m * 60;

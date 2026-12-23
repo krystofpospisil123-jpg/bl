@@ -108,6 +108,9 @@ export interface Poi {
   name?: string;
   x: number;
   z: number;
+  /** Where the player (car) can reach it: outside the building (banks, ATMs, petrol stations). */
+  ax?: number;
+  az?: number;
 }
 
 /**

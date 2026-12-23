@@ -253,6 +253,15 @@ export class CarModel {
     }
   }
 
+  /** Frees what belongs to this car alone (the shared model stays loaded). */
+  dispose() {
+    for (const g of this.dentable) g.dispose();
+    this.setNeon(null);
+    this.setSpoiler(null);
+    this.root.traverse((o) => o instanceof THREE.InstancedMesh && o.dispose());
+    this.root.removeFromParent();
+  }
+
   setBraking(on: boolean) {
     if (this.tail) this.tail.material = on ? tailOn : tailOff;
     for (const l of this.brakeLights) (l.material as THREE.MeshStandardMaterial) = on ? brakeOn : taillight;

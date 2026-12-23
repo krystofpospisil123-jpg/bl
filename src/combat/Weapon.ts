@@ -6,7 +6,7 @@ import type { PhysicsWorld } from '../physics/PhysicsWorld.ts';
 import type { Pedestrians } from '../traffic/Pedestrians.ts';
 import type { Traffic } from '../traffic/Traffic.ts';
 import type { Police } from '../police/Police.ts';
-
+import { CAR_SPEC } from '../vehicle/CarPhysics.ts';
 import { WEAPONS, type Arsenal, type WeaponId, type WeaponSpec } from './Arsenal.ts';
 
 const RANGE = 120;
@@ -22,7 +22,7 @@ export interface ShotContext {
   traffic?: Traffic;
   police?: Police;
   /** Other players (multiplayer): a hit is sent to them over the network. */
-  players?: { pos: THREE.Vector3; inCar: boolean; hit: (damage: number) => void }[];
+  players?: { pos: THREE.Vector3; turn: THREE.Quaternion; inCar: boolean; hit: (damage: number) => void }[];
 }
 
 /** Distance along the ray (origin o, unit dir d) to a vertical capsule, or Infinity. */
@@ -38,13 +38,28 @@ function rayCapsule(o: THREE.Vector3, d: THREE.Vector3, feet: THREE.Vector3, hei
   return t;
 }
 
-function raySphere(o: THREE.Vector3, d: THREE.Vector3, c: THREE.Vector3, r: number): number {
-  const oc = new THREE.Vector3().subVectors(o, c);
-  const b = oc.dot(d), cc = oc.lengthSq() - r * r;
-  const h = b * b - cc;
-  if (h < 0) return Infinity;
-  const t = -b - Math.sqrt(h);
-  return t >= 0 ? t : Infinity;
+const BOX = CAR_SPEC.halfExtents;
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+
+/**
+ * Distance along the ray to a car body. The box is a little larger than the car's physics
+ * collider, so the ray reaches it before the collider stops it, from every side.
+ */
+function rayCar(o: THREE.Vector3, d: THREE.Vector3, pos: THREE.Vector3, turn: THREE.Quaternion): number {
+  const inv = turn.clone().invert();
+  const lo = o.clone().sub(pos).applyQuaternion(inv), ld = d.clone().applyQuaternion(inv);
+  lo.y -= 0.1;
+  let near = -Infinity, far = Infinity;
+  for (const [p, v, h] of [[lo.x, ld.x, BOX.x + 0.12], [lo.y, ld.y, BOX.y + 0.15], [lo.z, ld.z, BOX.z + 0.3]]) {
+    if (Math.abs(v) < 1e-9) {
+      if (Math.abs(p) > h) return Infinity;
+      continue;
+    }
+    const a = (-h - p) / v, b = (h - p) / v;
+    near = Math.max(near, Math.min(a, b));
+    far = Math.min(far, Math.max(a, b));
+  }
+  return near <= far && near >= 0 ? near : Infinity;
 }
 
 export class Weapon {
@@ -122,14 +137,14 @@ export class Weapon {
         }
       });
       ctx.traffic?.cars.forEach((c) => {
-        const t = raySphere(o, d, c.pos, 1.7);
+        const t = rayCar(o, d, c.pos, new THREE.Quaternion().setFromEuler(new THREE.Euler(c.pitch, c.yaw, 0, 'YXZ')));
         if (t > minT && t < best) {
           best = t;
           hit = () => ctx.traffic!.damage(c, spec.damage);
         }
       });
       ctx.police?.units.forEach((u) => {
-        const t = raySphere(o, d, u.pos, 1.7);
+        const t = rayCar(o, d, u.pos, new THREE.Quaternion().setFromAxisAngle(Y_AXIS, u.yaw));
         if (t > minT && t < best) {
           best = t;
           hit = () => ctx.police!.damage(u, spec.damage);
@@ -143,7 +158,7 @@ export class Weapon {
         }
       });
       ctx.players?.forEach((pl) => {
-        const t = pl.inCar ? raySphere(o, d, pl.pos, 1.7) : rayCapsule(o, d, pl.pos, 1.8, 0.4);
+        const t = pl.inCar ? rayCar(o, d, pl.pos, pl.turn) : rayCapsule(o, d, pl.pos, 1.8, 0.4);
         if (t > minT && t < best) {
           best = t;
           hit = () => pl.hit(spec.damage);

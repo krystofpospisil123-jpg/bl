@@ -60,18 +60,20 @@ export class DayNight {
     scene.add(this.stars);
 
     // Rain: streaks in a 70 x 40 x 70 m box that wraps around the camera (done in the shader).
-    const drops = 6000, rp = new Float32Array(drops * 6);
+    const drops = 6000, rp = new Float32Array(drops * 6), tip = new Float32Array(drops * 2);
     for (let i = 0; i < drops; i++) {
       const x = Math.random() * 70, y = Math.random() * 40, z = Math.random() * 70;
-      rp.set([x, y, z, x, y + 0.6, z], i * 6);
+      rp.set([x, y, z, x, y, z], i * 6);
+      tip[i * 2 + 1] = 0.6;
     }
     const rg = new THREE.BufferGeometry();
     rg.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+    rg.setAttribute('tip', new THREE.BufferAttribute(tip, 1));
     this.rainMat = new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 0 }, uCam: { value: new THREE.Vector3() }, uAmount: { value: 0 }, uWind: { value: new THREE.Vector2(1.5, 0.6) } },
       vertexShader: /* glsl */ `
         uniform float uTime; uniform vec3 uCam; uniform vec2 uWind;
-        varying float vA;
+        attribute float tip; varying float vA;
         void main() {
           vec3 p = position;
           float fall = uTime * 14.0;
@@ -79,6 +81,8 @@ export class DayNight {
           p.x += uWind.x * (40.0 - p.y) * 0.05; p.z += uWind.y * (40.0 - p.y) * 0.05;
           vec3 base = uCam - vec3(35.0, 18.0, 35.0);
           vec3 w = base + mod(p - base, vec3(70.0, 40.0, 70.0));
+          // The upper end is added after wrapping, or drops crossing the box edge stretch across it.
+          w += vec3(-uWind.x * 0.05, 1.0, -uWind.y * 0.05) * tip;
           vA = 1.0 - smoothstep(20.0, 35.0, length(w.xz - uCam.xz));
           gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.0);
         }`,

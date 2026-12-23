@@ -1,5 +1,5 @@
-// Preview of the realistic graphics (open the game with ?nova in the address). Off by default:
-// the normal game does not change until the new look is approved.
+// Realistic graphics: the approved look of the terrain, trees and colours (open the game with
+// ?stara in the address for the old one).
 //  • trees made of textured leaf cards instead of low-poly balls
 //  • dense thin-bladed grass around the camera
 //  • close-up grass and asphalt textures with relief on the ground, sharper road paint
@@ -7,7 +7,10 @@
 import * as THREE from 'three';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
-export const realism = typeof location !== 'undefined' && new URLSearchParams(location.search).has('nova');
+const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
+export const realism = !query.has('stara');
+/** Proposed cars, people and buildings, waiting for approval: only with ?nova in the address. */
+export const proposal = realism && query.has('nova');
 
 /** Seeded random numbers, so textures and shapes are the same on every visit. */
 export function seeded(seed: number) {

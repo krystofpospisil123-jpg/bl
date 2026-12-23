@@ -325,7 +325,7 @@ nebo v menu na mobilu.
   Drží odstup od aut, chodců i hráče a v křižovatce si ji „zarezervují“, takže nevjedou do
   sebe. Když stojí za překážkou 8 s, otočí se. Ve fyzice jsou kinematické kvádry, takže do nich
   hráč může narazit. Na obrazovce jsou to 2 instancované meshe.
-- **Chodci:** až 60 chodců chodí po chodnících vedle ulic a po pěšinách. Před rychlým autem uskočí,
+- **Chodci:** až 24 chodců chodí po chodnících vedle ulic a po pěšinách. Před rychlým autem uskočí,
   a když je auto srazí, upadnou a po chvíli vstanou. Vykreslují se 6 instancovanými meshi.
 
 ## Grafika a známá místa

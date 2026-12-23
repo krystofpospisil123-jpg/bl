@@ -6,6 +6,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import type { PhysicsWorld } from '../physics/PhysicsWorld.ts';
 import type { HeightField } from '../world/HeightField.ts';
 import { Graph, type Lane } from '../traffic/Graph.ts';
+import { carsTouch } from '../traffic/contact.ts';
 import { assets, useCarAttributes } from '../assets/models.ts';
 import { lacquer } from '../render/realism.ts';
 import { CAR_SPEC } from '../vehicle/CarPhysics.ts';
@@ -60,6 +61,7 @@ export interface Cop {
 
 export interface PoliceTarget {
   position: THREE.Vector3;
+  yaw: number;
   speed: number;
   /** Driving (police chase faster and ram) or on foot. */
   inCar: boolean;
@@ -94,6 +96,8 @@ export class Police {
   }
   private heat = 0;
   private lostFor = 0;
+  /** Where the police last saw the player: a chase goes there, not to where they really are. */
+  private lastSeen = new THREE.Vector3();
   private spawnTimer = 0;
   private flash = 0;
   private tracers: THREE.LineSegments;
@@ -187,6 +191,8 @@ export class Police {
       return;
     }
     const tp = target.position;
+    // Minor offences are forgotten after a while.
+    if (this.wanted === 0) this.heat = Math.max(0, this.heat - dt * 0.02);
     // --- Population: one patrol car without a wanted level, more police the higher it is.
     const want = this.wanted === 0 ? 1 : Math.min(3, Math.ceil(this.wanted * 0.6));
     for (const u of [...this.units]) {
@@ -206,10 +212,12 @@ export class Police {
     }
 
     // --- Seeing the player, losing them, arrest.
-    this.seen = this.units.some((u) => u.mode === 'chase' && u.pos.distanceTo(tp) < SIGHT);
+    // Walls hide the player: only a car or an officer with a clear view sees them.
+    this.seen = this.units.some((u) => u.mode === 'chase' && ((u.pos.distanceTo(tp) < SIGHT && this.sees(u, tp)) || u.cops.some((c) => this.copSees(c, tp, u))));
+    if (this.seen || this.lostFor < 2) this.lastSeen.copy(tp);
     if (this.wanted > 0) {
       this.lostFor = this.seen ? 0 : this.lostFor + dt;
-      if (this.lostFor > 6 + this.wanted * 3) {
+      if (this.lostFor > 8 + this.wanted * 4) {
         this.wanted--;
         this.heat = this.wanted;
         this.lostFor = 0;
@@ -233,7 +241,8 @@ export class Police {
       const d = u.pos.distanceTo(tp);
       // Speeding past a patrol car, or ramming a police car, is a crime.
       if (target.inCar && u.hitCooldown === 0) {
-        if (d < 4.6 && Math.abs(target.speed) > 5) {
+        const towards = (Math.sin(target.yaw) * (u.pos.x - tp.x) + Math.cos(target.yaw) * (u.pos.z - tp.z)) * Math.sign(target.speed);
+        if (Math.abs(target.speed) > 5 && towards > 0 && carsTouch(target, { position: u.pos, yaw: u.yaw })) {
           this.report(1, 'ramming the police');
           u.hitCooldown = 3;
         } else if (this.wanted === 0 && d < 25 && Math.abs(target.speed) > 28) {
@@ -320,7 +329,9 @@ export class Police {
       u.repath -= dt;
       if (u.path.length === 0 || u.repath <= 0) {
         u.repath = u.mode === 'chase' ? 1.5 : 30;
-        const goal = u.mode === 'chase' ? this.nearestNode(tp.x, tp.z) : u.mode === 'leave' ? this.farNode(tp) : this.randomNode(u.pos);
+        const seen = this.lastSeen;
+        // At the last known place without seeing anyone: search the streets around it.
+        const goal = u.mode === 'chase' ? (!this.seen && u.pos.distanceTo(seen) < 30 ? this.randomNode(seen) : this.nearestNode(seen.x, seen.z)) : u.mode === 'leave' ? this.farNode(tp) : this.randomNode(u.pos);
         u.path = this.route(g.endNode(u.lane), goal);
       }
       const len = g.length(u.lane.edge);
@@ -381,6 +392,12 @@ export class Police {
     if (l < 1) return true;
     dir.divideScalar(l);
     return this.phys.castRay(o, dir, l, u.body) >= l - 3;
+  }
+
+  private copSees(c: Cop, tp: THREE.Vector3, u: Unit): boolean {
+    const o = new THREE.Vector3(c.pos.x, c.pos.y + 1.5, c.pos.z), dir = new THREE.Vector3(tp.x, tp.y + 1, tp.z).sub(o);
+    const l = dir.length();
+    return l < SIGHT && (l < 1 || this.phys.castRay(o, dir.divideScalar(l), l, u.body) >= l - 3);
   }
 
   // ---------------------------------------------------------------- officers on foot
@@ -564,7 +581,8 @@ export class Police {
   private spawn(focus: THREE.Vector3) {
     const g = this.graph;
     for (let attempt = 0; attempt < 300; attempt++) {
-      const ei = Math.floor(Math.random() * g.edges.length);
+      const ei = g.randomEdgeNear(focus.x, focus.z, SPAWN_MAX);
+      if (ei < 0) return;
       const e = g.edges[ei];
       if (e.kind === 'service' || e.kind === 'track') continue;
       const lanes = g.out[e.a].concat(g.out[e.b]).filter((l) => l.edge === ei);

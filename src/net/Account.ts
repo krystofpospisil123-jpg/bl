@@ -32,6 +32,8 @@ export interface Profile {
   health: number;
   pos: SavedPos | null;
   active_car: string | null;
+  /** Fuel in the car you drive, 0..1 (missing in older saves = full). */
+  fuel?: number;
 }
 
 export interface GarageCar {
@@ -40,6 +42,8 @@ export interface GarageCar {
   type: CarType;
   color: number;
   tuning: Tuning;
+  /** Fuel in the tank, 0..1 (missing in older saves = full). */
+  fuel?: number;
 }
 
 const read = (k: string) => {
