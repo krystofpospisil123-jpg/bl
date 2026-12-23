@@ -444,15 +444,15 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>
         attribute vec2 facade; attribute vec3 binfo;
-        varying vec2 vFacade; varying vec2 vFacadeUv; varying vec3 vBInfo; varying vec3 vWPos; varying vec3 vWNormal;`)
+        flat varying vec2 vFacade; varying vec2 vFacadeUv; flat varying vec3 vBInfo; varying vec3 vWPos; varying vec3 vWNormal;`)
       .replace('#include <uv_vertex>', '#include <uv_vertex>\nvFacade = facade;\nvFacadeUv = uv;\nvBInfo = binfo;')
       .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
         vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
         vWNormal = normalize(mat3(modelMatrix) * objectNormal);`);
     const atlasFn = /* glsl */ `
-      varying vec2 vFacade;
+      flat varying vec2 vFacade; // flat: the hashes below must not see interpolation noise
       varying vec2 vFacadeUv;
-      varying vec3 vBInfo;
+      flat varying vec3 vBInfo;
       varying vec3 vWPos;
       varying vec3 vWNormal;
       uniform float uNight;
@@ -538,5 +538,5 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
       // Plaster bump only on the wall, not on glass.
       .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('dHdxy_fwd()', 'dHdxy_fwd() * (1.0 - glassMask) * (1.0 - reveal)'));
   };
-  mat.customProgramCacheKey = () => 'facade-atlas-v6';
+  mat.customProgramCacheKey = () => 'facade-atlas-v7';
 }

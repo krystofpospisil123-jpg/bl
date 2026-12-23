@@ -6,6 +6,7 @@ The body comes from the MakeHuman / MPFB base mesh and its shape targets (CC0 1.
 the body's surface. Needs numpy, scipy, trimesh, embreex, fast_simplification, pillow.
 """
 import gzip, json, struct, sys
+from scipy.spatial import cKDTree
 import numpy as np
 import scipy.sparse as sp
 import trimesh, fast_simplification
@@ -122,6 +123,15 @@ def garment(V, N, mask, offset, slot, iters=25, hold=None, hem=.012, floor=.6, s
         S = L @ P; S[isb] = (bL @ P)[isb]
         P = P + .6 * (S - P) * (1 if hold is None else (1 - hold[ids])[:, None])
         d = ((P - P0) * n).sum(1); P += n * np.maximum(0, off * floor - d)[:, None]
+    if soft and slot == TOP:  # no body detail on the chest: a smooth patch fitted to the cloth around it
+        dens = cKDTree(P0).query(P0, 7)[0][:, 1:].mean(1)
+        for sg in (-1, 1):
+            m = (P0[:, 0] * sg > .04) & (P0[:, 0] * sg < .17) & (P0[:, 1] > 1.12) & (P0[:, 1] < 1.42) & (n[:, 2] > .3); f = np.flatnonzero(m)[dens[m].argmin()]
+            r = np.linalg.norm((P - P[f])[:, :2], axis=1); front = n[:, 2] > 0
+            fit = lambda k: np.c_[np.ones(k.sum()), (P[k] - P[f])[:, :2], (P[k] - P[f])[:, 0] ** 2, (P[k] - P[f])[:, 1] ** 2, (P[k] - P[f])[:, 0] * (P[k] - P[f])[:, 1]]
+            ring = front & (r > .045) & (r < .085); c = np.linalg.lstsq(fit(ring), P[ring, 2], rcond=None)[0]
+            k = front & (r < .07); t = np.clip((.07 - r[k]) / .03, 0, 1); t = t * t * (3 - 2 * t)
+            P[k, 2] += t * (fit(k) @ c - P[k, 2])
     # Hem: the edge turns inwards, so the cloth has a thickness.
     if hem:
         m = {v: len(ids) + i for i, v in enumerate(np.unique(be))}; bv = np.array(list(m))
@@ -238,7 +248,7 @@ def build(gender, age, weight, face):
     for f in range(2):
         q, qt, ids = patch(T, head if f == 0 else (is_arm & (ta > 1.86)))
         parts.append(Part(T[ids], q, qt, np.full(len(ids), SKIN), W[ids], ids))
-    for mask, slot in ((is_arm & (ta > .52) & (ta < 1.98), ARMSKIN), ((tl > .86) & (tl < 1.98) & ~is_arm & (y < hip_y), LEGSKIN)):
+    for mask, slot in ((is_arm & (ta > .57) & (ta < 1.98), ARMSKIN), ((tl > .97) & (tl < 1.98) & ~is_arm & (y < hip_y), LEGSKIN)):
         q, qt, ids = patch(T, mask); parts.append(Part(T[ids], q, qt, np.full(len(ids), slot), W[ids], ids))
     # Eyes: a ball each; aux colouring from the distance to the optical axis.
     for g in ('helper-l-eye', 'helper-r-eye'):

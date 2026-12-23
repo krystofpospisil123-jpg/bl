@@ -12,6 +12,10 @@ export const realism = !query.has('stara');
 /** Proposed cars, people and buildings, waiting for approval: only with ?nova in the address. */
 export const proposal = realism && query.has('nova');
 
+// The sun mirrored in lacquer is brighter than the picture buffer can hold; such a pixel turned
+// into "infinity" and the glow filter spread it over the screen as a black rectangle.
+THREE.ShaderChunk.opaque_fragment = THREE.ShaderChunk.opaque_fragment.replace('vec4( outgoingLight,', 'vec4( min( outgoingLight, vec3( 60.0 ) ),');
+
 /** Seeded random numbers, so textures and shapes are the same on every visit. */
 export function seeded(seed: number) {
   let a = seed >>> 0;

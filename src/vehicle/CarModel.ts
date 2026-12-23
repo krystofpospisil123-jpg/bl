@@ -1,5 +1,6 @@
 // Procedural low-poly car (generic hatchback, no real-world brand). Local +Z = forward.
 import { lacquer } from '../render/realism.ts';
+import { realCarMaterial, realCars } from '../assets/realCars.ts';
 import * as THREE from 'three';
 import { CAR_SPEC } from './CarPhysics.ts';
 import { assets, useCarAttributes, type CarAsset, type CarType } from '../assets/models.ts';
@@ -47,6 +48,7 @@ export class CarModel {
   wheelAnchors?: THREE.Vector3[];
   private brakeLights: THREE.Mesh[] = [];
   private tail?: THREE.Mesh;
+  private lamps: { on: THREE.Material; off: THREE.Material } = { on: tailOn, off: tailOff };
   /** Deformable copies of the body and tail-light geometry (dents from crashes). */
   private dentable: THREE.BufferGeometry[] = [];
   private bodyParts: THREE.Object3D[] = [];
@@ -190,7 +192,8 @@ export class CarModel {
     body.setColorAt(0, new THREE.Color(color));
     body.computeBoundingSphere();
     body.castShadow = body.receiveShadow = true;
-    this.tail = new THREE.Mesh(tailGeo, tailOff);
+    this.lamps = realCars.cars?.[type] ? realLamps() : { on: tailOn, off: tailOff };
+    this.tail = new THREE.Mesh(tailGeo, this.lamps.off);
     this.root.add(body, this.tail);
     this.wheelAnchors = a.wheelPos;
     this.bodyParts = [body, this.tail];
@@ -263,7 +266,7 @@ export class CarModel {
   }
 
   setBraking(on: boolean) {
-    if (this.tail) this.tail.material = on ? tailOn : tailOff;
+    if (this.tail) this.tail.material = on ? this.lamps.on : this.lamps.off;
     for (const l of this.brakeLights) (l.material as THREE.MeshStandardMaterial) = on ? brakeOn : taillight;
   }
 }
@@ -271,6 +274,9 @@ export class CarModel {
 const brakeOn = new THREE.MeshStandardMaterial({ color: 0xff2a2a, emissive: 0xcc0000 });
 const tailOff = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.3, emissive: 0x300000 });
 const tailOn = new THREE.MeshStandardMaterial({ color: 0xff3030, roughness: 0.3, emissive: 0xdd0000 });
+let lampMats: { on: THREE.Material; off: THREE.Material } | undefined;
+/** Rear lamps of the realistic cars. */
+const realLamps = () => (lampMats ??= { on: realCarMaterial(lacquer(), 'brake'), off: realCarMaterial(lacquer(), 'off') });
 let sharedCarMat: THREE.MeshStandardMaterial | null = null;
 export const RIM_STOCK = 0xa9adb2;
 

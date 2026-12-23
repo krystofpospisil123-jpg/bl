@@ -2,6 +2,7 @@
 // and a free camera for exploring.
 import * as THREE from 'three';
 import { loadModels } from '../assets/models.ts';
+import { setRealCars } from '../assets/realCars.ts';
 import { setPeople, setPeopleEye } from '../character/People.ts';
 import { applyPhotoFacades } from '../render/facades.ts';
 import { signMaterial } from '../world/builders/trafficSigns.ts';
@@ -284,7 +285,8 @@ export class Game {
     );
     // Car and pedestrian models are needed before the first chunks (parked cars) and traffic.
     const people = proposal ? world.loadPeople().then((d) => setPeople(...d)).catch((err) => console.error('Postavy se nenačetly', err)) : null;
-    const models = Promise.all([world.loadModelsFile(), world.loadSportsCarsFile(), people]).then(([buf, sports]) => loadModels(buf, sports)).catch((err) => {
+    const cars = proposal ? world.loadRealCars().then((d) => setRealCars(...d)).catch((err) => console.error('Nová auta se nenačetla', err)) : null;
+    const models = Promise.all([world.loadModelsFile(), world.loadSportsCarsFile(), people, cars]).then(([buf, sports]) => loadModels(buf, sports)).catch((err) => {
       console.error('Modely aut a postav se nenačetly, používám jednoduché tvary', err);
     }).finally(() => (this.modelsReady = true));
     Promise.all([world.loadGroundPhoto().catch(() => null), models]).then(([photo]) => {

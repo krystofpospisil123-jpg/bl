@@ -3,6 +3,8 @@
 // Roof shapes come from OSM roof:shape where the footprint allows it.
 import * as THREE from 'three';
 import type { Building } from '../format.ts';
+import { proposal } from '../../render/realism.ts';
+import { overhang } from '../../render/realBuildings.ts';
 import { FACADE } from '../../render/facades.ts';
 import { LANDMARKS, styleForUse, type LandmarkStyle, type Tower } from '../landmarks.ts';
 
@@ -349,21 +351,33 @@ function addRectRoof(B: Builder, p: Rect, eave: number, ridge: number, hip: bool
   const cx = (A[0] + C[0]) / 2, cz = (A[1] + C[1]) / 2;
   const slope = Math.hypot(p.short / 2, ridge - eave);
   const uvLen = p.length / 4;
+  const wallEnds = [r0, r1];
+  // Roof edges: over the walls (new look) or flush with them.
+  let [eA, eB, eC, eD] = [A, Bc, C, D], drop = 0;
+  if (proposal) {
+    const o = overhang(p.short), l = Math.hypot(Bc[0] - A[0], Bc[1] - A[1]) || 1, ux = (Bc[0] - A[0]) / l, uz = (Bc[1] - A[1]) / l;
+    const s = Math.hypot(D[0] - A[0], D[1] - A[1]) || 1, vx = (D[0] - A[0]) / s, vz = (D[1] - A[1]) / s, e = hip ? o : o * 0.6;
+    const out = (q: number[], a: number, c: number) => [q[0] + ux * a * e + vx * c * o, q[1] + uz * a * e + vz * c * o];
+    [eA, eB, eC, eD] = [out(A, -1, -1), out(Bc, 1, -1), out(C, 1, 1), out(D, -1, 1)];
+    if (!hip) { r0 = [r0[0] - ux * e, r0[1] - uz * e]; r1 = [r1[0] + ux * e, r1[1] + uz * e]; }
+    drop = (o * (ridge - eave)) / (p.short / 2);
+  }
+  const low = eave - drop;
   const plane = (e0: number[], e1: number[], g1: number[], g0: number[]) => {
     const mx = (e0[0] + e1[0]) / 2 - cx, mz = (e0[1] + e1[1]) / 2 - cz;
     const want = [mx, Math.hypot(mx, mz), mz];
-    B.quad(1, P(e0, eave), P(e1, eave), P(g1, ridge), P(g0, ridge), [0, 0], [uvLen, 0], [uvLen, slope / 4], [0, slope / 4], roofColor, want);
+    B.quad(1, P(e0, low), P(e1, low), P(g1, ridge), P(g0, ridge), [0, 0], [uvLen, 0], [uvLen, slope / 4], [0, slope / 4], roofColor, want);
   };
-  plane(A, Bc, r1, r0);
-  plane(C, D, r0, r1);
+  plane(eA, eB, r1, r0);
+  plane(eC, eD, r0, r1);
   if (hip) {
     const end = (e0: number[], e1: number[], top: number[]) => {
       const want = [top[0] - cx, Math.hypot(top[0] - cx, top[1] - cz), top[1] - cz];
       const w = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]) / 4;
-      B.tri(1, P(e0, eave), P(e1, eave), P(top, ridge), [0, 0], [w, 0], [w / 2, slope / 4], roofColor, want);
+      B.tri(1, P(e0, low), P(e1, low), P(top, ridge), [0, 0], [w, 0], [w / 2, slope / 4], roofColor, want);
     };
-    end(D, A, r0);
-    end(Bc, C, r1);
+    end(eD, eA, r0);
+    end(eB, eC, r1);
   } else {
     const gable = (e0: number[], e1: number[], top: number[]) => {
       const want = [top[0] - cx, 0, top[1] - cz];
@@ -371,8 +385,8 @@ function addRectRoof(B: Builder, p: Rect, eave: number, ridge: number, hip: bool
       const v0 = (eave - baseLevel) / floorH, v1 = (ridge - baseLevel) / floorH;
       B.tri(0, P(e0, eave), P(e1, eave), P(top, ridge), [0, v0], [w, v0], [w / 2, v1], wallColor, want);
     };
-    gable(D, A, r0);
-    gable(Bc, C, r1);
+    gable(D, A, wallEnds[0]);
+    gable(Bc, C, wallEnds[1]);
   }
 }
 

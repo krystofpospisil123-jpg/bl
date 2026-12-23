@@ -89,6 +89,16 @@ export class WorldData {
     return Promise.all([file(), this.loadImage('models/people-skin.jpg'), this.loadImage('models/people-maps.png')]);
   }
 
+  /** Realistic cars (scripts/cars): meshes and mask sheets. */
+  async loadRealCars(): Promise<[ArrayBuffer, ImageBitmap]> {
+    const file = async () => {
+      const res = await this.get('models/cars.bin');
+      if (!res.ok) throw new Error(`models/cars.bin: ${res.status}`);
+      return res.arrayBuffer();
+    };
+    return Promise.all([file(), this.loadImage('models/cars-masks.png')]);
+  }
+
   async loadGraphs(): Promise<RoadGraphs> {
     const res = await this.get(this.manifest.graphFile ?? 'roads.json');
     if (!res.ok) throw new Error(`roads.json not found (${res.status}). Run "npm run data:build".`);

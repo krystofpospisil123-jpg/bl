@@ -6,7 +6,9 @@
 // roofs, and striped awnings over shop windows.
 import * as THREE from 'three';
 import type { Building, ChunkData } from '../format.ts';
-import { resolveStyle, roofPlan, areaXZ, hash, type BuildingStyle, type RoofPlan } from './buildings.ts';
+import { resolveStyle, roofPlan, areaXZ, hash, type BuildingStyle, type RoofPlan, type Rect } from './buildings.ts';
+import { proposal } from '../../render/realism.ts';
+import { overhang } from '../../render/realBuildings.ts';
 import { FACADE, isBalconyBay, PANEL_ACCENTS } from '../../render/facades.ts';
 
 type V3 = [number, number, number];
@@ -168,6 +170,30 @@ export function buildBuildingDetails(data: ChunkData): THREE.BufferGeometry | nu
   return M.build();
 }
 
+/** Rounded cap tiles along the ridge and hips. */
+function ridgeTiles(M: Mesher, r: Rect, eave: number, top: number, hip: boolean, color: THREE.Color) {
+  const [A, B, C, D] = [0, 1, 2, 3].map((i) => r.c[(r.long + i) % 4]);
+  let p = [(A[0] + D[0]) / 2, (A[1] + D[1]) / 2], q = [(B[0] + C[0]) / 2, (B[1] + C[1]) / 2];
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1, u = [(q[0] - p[0]) / l, (q[1] - p[1]) / l];
+  const inset = hip ? Math.min(r.short / 2, l / 2 - 0.01) : -overhang(r.short) * 0.6;
+  p = [p[0] + u[0] * inset, p[1] + u[1] * inset];
+  q = [q[0] - u[0] * inset, q[1] - u[1] * inset];
+  const line = (a: V3, b: V3) => {
+    const d: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(...d);
+    if (len < 0.4) return;
+    const n = Math.max(1, Math.min(60, Math.round(len / 0.42))), t: V3 = [d[0] / len, d[1] / len, d[2] / len], hl = Math.hypot(t[0], t[2]) || 1;
+    const s: V3 = [-t[2] / hl, 0, t[0] / hl], w: V3 = [-t[1] * (t[0] / hl), hl, -t[1] * (t[2] / hl)];
+    for (let i = 0; i < n; i++) {
+      const k = (i + 0.5) / n, c: V3 = [a[0] + d[0] * k + w[0] * 0.02, a[1] + d[1] * k + w[1] * 0.02, a[2] + d[2] * k + w[2] * 0.02], hh = len / n / 2 + 0.015, tint = scale(color, 0.85 + 0.3 * hash(i + Math.round(len * 100), 5));
+      // Slightly tipped, so every cap overlaps the next one.
+      const ax: V3 = [t[0] * hh + w[0] * 0.012, t[1] * hh + w[1] * 0.012, t[2] * hh + w[2] * 0.012];
+      M.box(c, ax, [w[0] * 0.05, w[1] * 0.05, w[2] * 0.05], [s[0] * 0.085, 0, s[2] * 0.085], tint);
+    }
+  };
+  line([p[0], top, p[1]], [q[0], top, q[1]]);
+  if (hip) for (const [c, e] of [[A, p], [D, p], [B, q], [C, q]]) line([c[0], eave, c[1]], [e[0], top, e[1]]);
+}
+
 function addDetails(M: Mesher, b: Building, st: BuildingStyle, plan: RoofPlan, data: ChunkData) {
   const { baseLevel, eave, roof, rect } = plan;
   const es = edges(b, st.bayW, eave);
@@ -206,9 +232,19 @@ function addDetails(M: Mesher, b: Building, st: BuildingStyle, plan: RoofPlan, d
       let nx = tz, nz = -tx;
       if (nx * ((a[0] + bb[0]) / 2 - cx) + nz * ((a[1] + bb[1]) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
       const ed: Edge = { ax: a[0], az: a[1], bx: bb[0], bz: bb[1], len, tx, tz, nx, nz, cell0: 0, bays: 1 };
+      if (proposal) {
+        // Soffit, fascia and gutter at the edge of the overhanging roof.
+        const o = overhang(rect.short), y = eave - (o * (st.top - eave)) / (rect.short / 2), wood = old ? scale(wall, 0.95) : col(0x5a4636);
+        const more = roof === 'hip' ? o : o * 0.6;
+        strip(M, ed, y - 0.05, y - 0.02, o / 2 - 0.02, o, wood, more - 0.03);
+        strip(M, ed, y - 0.13, y - 0.01, o - 0.02, 0.035, wood, more - 0.02);
+        strip(M, ed, y - 0.09, y + 0.015, o + 0.055, 0.11, scale(METAL, 0.8), more);
+        continue;
+      }
       strip(M, ed, eave - 0.22, eave, 0.08, 0.16, old ? scale(wall, 1.05) : col(0x5a4636), 0.2);
       strip(M, ed, eave - 0.12, eave + 0.02, 0.26, 0.14, METAL, 0.15);
     }
+    if (proposal) ridgeTiles(M, rect, eave, st.top, roof === 'hip', scale(st.roof, 0.6));
   } else if (tall && !garage) {
     for (const e of es) if (e.len > 1 && !e.hidden) strip(M, e, eave - 0.25, eave, 0.08, 0.16, scale(wall, 1.06), 0.08);
   }

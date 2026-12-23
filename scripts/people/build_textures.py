@@ -89,6 +89,11 @@ yy = (y - J['l-upper-leg'][1]) / (J['neck'][1] - J['l-upper-leg'][1])
 u = yy - .32 * ax * 4 * np.clip(yy, 0, 1); h = np.where(body, crease(u, x * 6, 9, .8, 44) * (.22 + .75 * g(yy, .28, .16) + .5 * g(ax, .15, .05) * g(yy, .72, .16)) + .35 * fbm([7, 3.5, 7], 61), h)
 seam = np.exp(-((ARM - .5) / .32) ** 2) * (y > J['l-elbow'][1]) + np.exp(-((y - J['l-upper-leg'][1] - .06) / .03) ** 2) * (~arms)
 h = gaussian_filter(h, 2.2); h = h - gaussian_filter(h, 60); h *= 1 - np.clip(seam, 0, 1)
+# The mesh is very dense at two spots of the chest, where folds would turn into spikes.
+ed = np.linalg.norm(T[F] - T[np.roll(F, -1, 1)], axis=2).mean(1); ct = T[F].mean(1)
+for sg in (1, -1):
+    m = (ct[:, 0] * sg > .05) & (ct[:, 0] * sg < .16) & (ct[:, 1] > 1.15) & (ct[:, 1] < 1.42) & (ct[:, 2] > 0); c = ct[m][ed[m].argmin()]
+    h *= 1 - np.exp(-(((x - c[0]) ** 2 + (y - c[1]) ** 2) / .045 ** 2) ** 2) * (z > 0)
 h = gaussian_filter(h, 1.2); h = np.clip(.5 + h * .55, 0, 1)
 Image.fromarray((np.sqrt(np.clip(col / 1.6, 0, 1)) * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/people-skin.jpg', quality=92, subsampling=0)
 Image.fromarray((np.stack([h, np.clip(brow, 0, 1), np.clip(stub, 0, 1)], 2) * 255).astype(np.uint8)).resize((1024, 1024), Image.LANCZOS).save(f'{OUT}/people-maps.png', optimize=True)
