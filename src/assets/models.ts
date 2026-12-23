@@ -7,7 +7,7 @@
 // per-instance body colour applies) and roughness, so a whole fleet of one type is a single
 // instanced draw call. The player's car keeps the original materials (brake lights).
 import * as THREE from 'three';
-import { proposal } from '../render/realism.ts';
+import { realism } from '../render/realism.ts';
 import { plainInfo, realCarMaterial, realCars, withLivery } from './realCars.ts';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -136,7 +136,7 @@ function bake(node: THREE.Object3D, skip?: (mat: string, centre: THREE.Vector3) 
  * and roughness comes from the vertices (glossy glass and paint, matt tyres).
  */
 export function useCarAttributes(mat: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
-  if (proposal) return realCarMaterial(mat);
+  if (realism) return realCarMaterial(mat);
   mat.vertexColors = true;
   mat.roughness = 1;
   mat.onBeforeCompile = (shader) => {
@@ -205,7 +205,7 @@ export async function loadModels(buffer: ArrayBuffer, sports: ArrayBuffer | null
       beaconR: bake(policeNode, (m) => m !== 'beaconR').translate(0, CAR_GROUND, 0),
     };
   }
-  if (proposal) {
+  if (realism) {
     const parts = (a: CarAsset) => [a.hi, a.lo, a.body, a.tail, a.wheel];
     for (const t of SPORTS_TYPES) for (const g of parts(cars[t])) plainInfo(g);
     if (assets.police) for (const g of parts(assets.police)) plainInfo(g);

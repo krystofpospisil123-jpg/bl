@@ -4,7 +4,7 @@
 // legs, hair, shoes, sleeve, shin) from per-instance colours, so a whole crowd with different
 // clothes is drawn with one instanced mesh per body part (a few draw calls for everyone).
 import * as THREE from 'three';
-import { proposal } from '../render/realism.ts';
+import { realism } from '../render/realism.ts';
 import { PeopleCrowd } from './People.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -253,7 +253,7 @@ export class HumanCrowd {
   readonly foreR: THREE.Matrix4[] = [];
   readonly headM: THREE.Matrix4[] = [];
 
-  /** Realistic people (?nova) draw themselves. */
+  /** Realistic people draw themselves. */
   private real?: PeopleCrowd;
 
   constructor(readonly max: number, castShadow = true) {
@@ -261,7 +261,7 @@ export class HumanCrowd {
       this.foreR.push(new THREE.Matrix4());
       this.headM.push(new THREE.Matrix4());
     }
-    if (proposal) {
+    if (realism) {
       this.real = new PeopleCrowd(this.group, max, castShadow);
       return;
     }

@@ -1,4 +1,4 @@
-// Realistic buildings (the ?nova proposal): roof tiles with relief, moss and faded colours,
+// Realistic buildings: roof tiles with relief, moss and faded colours,
 // bitumen or gravel flat roofs, calmer plaster with rain streaks, and windows that mirror the
 // sky. Everything is computed in the shaders, so the buildings cost no extra geometry.
 import * as THREE from 'three';

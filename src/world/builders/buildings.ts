@@ -3,7 +3,7 @@
 // Roof shapes come from OSM roof:shape where the footprint allows it.
 import * as THREE from 'three';
 import type { Building } from '../format.ts';
-import { proposal } from '../../render/realism.ts';
+import { realism } from '../../render/realism.ts';
 import { overhang } from '../../render/realBuildings.ts';
 import { FACADE } from '../../render/facades.ts';
 import { LANDMARKS, styleForUse, type LandmarkStyle, type Tower } from '../landmarks.ts';
@@ -354,7 +354,7 @@ function addRectRoof(B: Builder, p: Rect, eave: number, ridge: number, hip: bool
   const wallEnds = [r0, r1];
   // Roof edges: over the walls (new look) or flush with them.
   let [eA, eB, eC, eD] = [A, Bc, C, D], drop = 0;
-  if (proposal) {
+  if (realism) {
     const o = overhang(p.short), l = Math.hypot(Bc[0] - A[0], Bc[1] - A[1]) || 1, ux = (Bc[0] - A[0]) / l, uz = (Bc[1] - A[1]) / l;
     const s = Math.hypot(D[0] - A[0], D[1] - A[1]) || 1, vx = (D[0] - A[0]) / s, vz = (D[1] - A[1]) / s, e = hip ? o : o * 0.6;
     const out = (q: number[], a: number, c: number) => [q[0] + ux * a * e + vx * c * o, q[1] + uz * a * e + vz * c * o];

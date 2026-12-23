@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import type { Building, ChunkData } from '../format.ts';
 import { resolveStyle, roofPlan, areaXZ, hash, type BuildingStyle, type RoofPlan, type Rect } from './buildings.ts';
-import { proposal } from '../../render/realism.ts';
+import { realism } from '../../render/realism.ts';
 import { overhang } from '../../render/realBuildings.ts';
 import { FACADE, isBalconyBay, PANEL_ACCENTS } from '../../render/facades.ts';
 
@@ -232,7 +232,7 @@ function addDetails(M: Mesher, b: Building, st: BuildingStyle, plan: RoofPlan, d
       let nx = tz, nz = -tx;
       if (nx * ((a[0] + bb[0]) / 2 - cx) + nz * ((a[1] + bb[1]) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
       const ed: Edge = { ax: a[0], az: a[1], bx: bb[0], bz: bb[1], len, tx, tz, nx, nz, cell0: 0, bays: 1 };
-      if (proposal) {
+      if (realism) {
         // Soffit, fascia and gutter at the edge of the overhanging roof.
         const o = overhang(rect.short), y = eave - (o * (st.top - eave)) / (rect.short / 2), wood = old ? scale(wall, 0.95) : col(0x5a4636);
         const more = roof === 'hip' ? o : o * 0.6;
@@ -244,7 +244,7 @@ function addDetails(M: Mesher, b: Building, st: BuildingStyle, plan: RoofPlan, d
       strip(M, ed, eave - 0.22, eave, 0.08, 0.16, old ? scale(wall, 1.05) : col(0x5a4636), 0.2);
       strip(M, ed, eave - 0.12, eave + 0.02, 0.26, 0.14, METAL, 0.15);
     }
-    if (proposal) ridgeTiles(M, rect, eave, st.top, roof === 'hip', scale(st.roof, 0.6));
+    if (realism) ridgeTiles(M, rect, eave, st.top, roof === 'hip', scale(st.roof, 0.6));
   } else if (tall && !garage) {
     for (const e of es) if (e.len > 1 && !e.hidden) strip(M, e, eave - 0.25, eave, 0.08, 0.16, scale(wall, 1.06), 0.08);
   }

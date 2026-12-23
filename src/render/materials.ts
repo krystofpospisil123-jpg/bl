@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useCarAttributes } from '../assets/models.ts';
 import { makeFacadeAtlas, applyFacadeAtlas, makeFacadeDetail } from './facades.ts';
 import { makeNoiseCanvas } from './noise.ts';
-import { realism, makeGrassTile, makeAsphaltTile, makeLeafAtlas, lacquer, proposal } from './realism.ts';
+import { realism, makeGrassTile, makeAsphaltTile, makeLeafAtlas, lacquer } from './realism.ts';
 import { flatRoof, pitchedRoof, realFacade } from './realBuildings.ts';
 export { makeNoiseCanvas } from './noise.ts';
 
@@ -176,7 +176,7 @@ function overviewMaterial(): THREE.MeshStandardMaterial {
 export class Materials {
   readonly walls: THREE.MeshStandardMaterial;
   readonly roofs: THREE.MeshStandardMaterial;
-  readonly flatRoofs = proposal ? flatRoof() : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
+  readonly flatRoofs = realism ? flatRoof() : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   /** 3D building details near the viewer (cornices, balconies, chimneys, awnings…). */
   readonly buildingDetails = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 });
   readonly trees = realism
@@ -198,8 +198,8 @@ export class Materials {
     const detail = makeFacadeDetail();
     this.walls = new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas.map, roughnessMap: atlas.roughness, roughness: 1, metalness: 0.05, bumpMap: detail, bumpScale: 0.22 });
     applyFacadeAtlas(this.walls);
-    if (proposal) realFacade(this.walls);
-    this.roofs = proposal ? pitchedRoof() : new THREE.MeshStandardMaterial({ vertexColors: true, map: makeRoofTexture(), roughness: 0.8 });
+    if (realism) realFacade(this.walls);
+    this.roofs = realism ? pitchedRoof() : new THREE.MeshStandardMaterial({ vertexColors: true, map: makeRoofTexture(), roughness: 0.8 });
 
     const normals = makeWaterNormals();
     normals.repeat.set(1 / 12, 1 / 12);

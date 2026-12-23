@@ -1,4 +1,4 @@
-// Realistic cars (the ?nova proposal), built by scripts/cars/build_cars.py. The shader reads a
+// Realistic cars, built by scripts/cars/build_cars.py. The shader reads a
 // mask sheet per car type (windows, trim, lamps, panel gaps) and draws the lacquer, lamps, number
 // plates and the view through the windows: seats, dashboard and the street behind the car.
 import * as THREE from 'three';

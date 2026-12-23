@@ -1,5 +1,5 @@
-// Realistic graphics: the approved look of the terrain, trees and colours (open the game with
-// ?stara in the address for the old one).
+// Realistic graphics: terrain, trees, colours, and (in their own files) cars, people and
+// buildings. Open the game with ?stara in the address for the old look.
 //  • trees made of textured leaf cards instead of low-poly balls
 //  • dense thin-bladed grass around the camera
 //  • close-up grass and asphalt textures with relief on the ground, sharper road paint
@@ -9,8 +9,6 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 export const realism = !query.has('stara');
-/** Proposed cars, people and buildings, waiting for approval: only with ?nova in the address. */
-export const proposal = realism && query.has('nova');
 
 // The sun mirrored in lacquer is brighter than the picture buffer can hold; such a pixel turned
 // into "infinity" and the glow filter spread it over the screen as a black rectangle.

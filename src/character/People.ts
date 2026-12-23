@@ -1,4 +1,4 @@
-// Realistic people (the ?nova proposal): bodies with real anatomy and faces, clothes, shoes and
+// Realistic people: bodies with real anatomy and faces, clothes, shoes and
 // hair, built by scripts/people from the MakeHuman base mesh (CC0). A whole crowd is drawn with
 // one instanced skinned mesh per body variant and hairstyle; bones, colours and clothing flags
 // of every person sit in one small texture.
