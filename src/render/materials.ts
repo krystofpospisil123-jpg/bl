@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { useCarAttributes } from '../assets/models.ts';
 import { makeFacadeAtlas, applyFacadeAtlas, makeFacadeDetail } from './facades.ts';
 import { makeNoiseCanvas } from './noise.ts';
+import { realism, makeGrassTile, makeAsphaltTile, makeLeafAtlas, lacquer } from './realism.ts';
 export { makeNoiseCanvas } from './noise.ts';
 
 /** Roof tile texture (u along the ridge, v down the slope; 1 unit = 4 m). */
@@ -59,6 +60,7 @@ function makeWaterNormals(): THREE.Texture {
 export const timeUniform = { value: 0 };
 
 let detailTexture: THREE.Texture | null = null;
+let grassTile: THREE.Texture | null = null, asphaltTile: THREE.Texture | null = null;
 
 /**
  * Adds world-space detail noise to a ground material so the terrain does not look blurry
@@ -74,6 +76,10 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.detailMap = { value: tex };
     shader.uniforms.uWet = wetU;
+    if (realism) {
+      shader.uniforms.grassTile = { value: (grassTile ??= makeGrassTile()) };
+      shader.uniforms.asphaltTile = { value: (asphaltTile ??= makeAsphaltTile()) };
+    }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vWorldXZ;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWorldXZ = (modelMatrix * vec4(transformed, 1.0)).xz;');
@@ -112,8 +118,36 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
       )
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = mix(roughnessFactor, 0.12 + 0.2 * (1.0 - patches), uWet * asphalt);`);
+    if (realism) closeUpGround(shader);
   };
-  mat.customProgramCacheKey = () => 'ground-detail-v5';
+  mat.customProgramCacheKey = () => (realism ? 'ground-detail-nova1' : 'ground-detail-v5');
+}
+
+/** Close-up lawn and asphalt with relief, blended into the painted ground near the camera. */
+function closeUpGround(shader: { fragmentShader: string }) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('uniform sampler2D detailMap;', 'uniform sampler2D detailMap;\nuniform sampler2D grassTile;\nuniform sampler2D asphaltTile;')
+    .replace('#include <roughnessmap_fragment>', `
+      float green = smoothstep(0.004, 0.03, base.g - max(base.r, base.b * 1.25));
+      vec2 gUv = vWorldXZ / 2.0, gUv2 = mat2(0.8, -0.6, 0.6, 0.8) * vWorldXZ / 3.1;
+      vec3 gTex = mix(texture2D(grassTile, gUv).rgb, texture2D(grassTile, gUv2).rgb, smoothstep(0.35, 0.65, dFar));
+      vec3 gAvg = vec3(0.092, 0.112, 0.034);
+      // Painted colour keeps the large shapes, the tile brings the blades; greens are toned down.
+      vec3 lawn = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.72) * vec3(1.08, 0.96, 0.8);
+      diffuseColor.rgb = mix(diffuseColor.rgb, lawn * mix(vec3(1.0), gTex / gAvg, 0.8) * (1.0 - 0.12 * uWet), green);
+      float aTex = mix(texture2D(asphaltTile, vWorldXZ / 1.5).r, texture2D(asphaltTile, gUv2 * 1.9).r, 0.35);
+      diffuseColor.rgb *= mix(1.0, 0.45 + 1.15 * aTex, asphalt);
+      float relief = green * dot(gTex, vec3(0.3, 0.6, 0.1)) * 0.22 + asphalt * aTex * 0.006;
+      #include <roughnessmap_fragment>`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {
+        vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
+        vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
+        float det = dot(sx, r1);
+        vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
+        float near = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition));
+        normal = normalize(mix(normal, normalize(abs(det) * normal - grad), near));
+      }`);
 }
 
 /** Radius (m) around the camera where detailed chunks cover the ground: the coarse distant terrain is not drawn there. */
@@ -144,7 +178,9 @@ export class Materials {
   readonly flatRoofs = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 });
   /** 3D building details near the viewer (cornices, balconies, chimneys, awnings…). */
   readonly buildingDetails = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.04 });
-  readonly trees = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+  readonly trees = realism
+    ? new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, envMapIntensity: 0.8, map: makeLeafAtlas(), alphaTest: 0.42, side: THREE.DoubleSide })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
   readonly water: THREE.MeshStandardMaterial;
   readonly bridge = new THREE.MeshStandardMaterial({ color: 0x9a958e, roughness: 0.85 });
   readonly bridgeDeck = new THREE.MeshStandardMaterial({ color: 0x4a4a4c, roughness: 0.75 });
@@ -152,7 +188,7 @@ export class Materials {
   readonly overview = overviewMaterial();
   readonly props = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 });
   /** Parked cars: Blender models with baked colour, paint mask and roughness (see assets/models.ts). */
-  readonly parkedCars = useCarAttributes(new THREE.MeshStandardMaterial({ metalness: 0.3 }));
+  readonly parkedCars = useCarAttributes(lacquer());
   /** Floor-fountain jets: translucent water columns that pulse up and down. */
   readonly jets = new THREE.MeshStandardMaterial({ color: 0xe6f2ff, transparent: true, opacity: 0.55, roughness: 0.05, depthWrite: false });
 
@@ -194,8 +230,18 @@ export class Materials {
             transformed.z += cos(ph * 0.8) * 0.02 * sway;
           #endif`,
         );
+      if (realism) {
+        // Leaves: crown-shaped normals on both sides, and light shining through from behind.
+        shader.fragmentShader = shader.fragmentShader
+          .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;')
+          .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+            #if NUM_DIR_LIGHTS > 0
+              float through = max(0.0, -dot(normal, directionalLights[0].direction));
+              reflectedLight.directDiffuse += diffuseColor.rgb * vec3(0.9, 1.0, 0.35) * directionalLights[0].color * through * 0.07;
+            #endif`);
+      }
     };
-    this.trees.customProgramCacheKey = () => 'trees-wind';
+    this.trees.customProgramCacheKey = () => (realism ? 'trees-nova1' : 'trees-wind');
 
     this.jets.onBeforeCompile = (shader) => {
       shader.uniforms.uTime = timeUniform;

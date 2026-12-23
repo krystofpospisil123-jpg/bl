@@ -7,6 +7,7 @@ import type { PhysicsWorld } from '../physics/PhysicsWorld.ts';
 import type { HeightField } from '../world/HeightField.ts';
 import { Graph, type Lane } from './Graph.ts';
 import { bakeCarGeometries, CAR_COLORS } from '../vehicle/CarModel.ts';
+import { lacquer } from '../render/realism.ts';
 import { CAR_SPEC } from '../vehicle/CarPhysics.ts';
 import { assets, carTypeFor, useCarAttributes, CAR_TYPES, type CarType } from '../assets/models.ts';
 
@@ -68,7 +69,7 @@ export class Traffic {
     this.graph = graph;
     const meshes: THREE.InstancedMesh[] = [];
     if (assets.cars) {
-      const mat = useCarAttributes(new THREE.MeshStandardMaterial({ metalness: 0.3 }));
+      const mat = useCarAttributes(lacquer());
       for (const t of CAR_TYPES) {
         const m = new THREE.InstancedMesh(assets.cars[t].hi, mat, MAX_CARS);
         this.typeMeshes.set(t, m);

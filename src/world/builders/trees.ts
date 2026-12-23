@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { HeightField } from '../HeightField.ts';
+import { realism } from '../../render/realism.ts';
+import { makeLeafGeometries } from './leafTrees.ts';
 
 function colored(g: THREE.BufferGeometry, hex: number): THREE.BufferGeometry {
   const geo = g.index ? g.toNonIndexed() : g;
@@ -46,7 +48,7 @@ export class ChunkTrees {
   private meshes: { mesh: THREE.InstancedMesh; type: 'deciduous' | 'conifer' }[] = [];
 
   constructor(trees: number[], heights: HeightField, material: THREE.Material, lod: number) {
-    shared ??= makeGeometries();
+    shared ??= realism ? makeLeafGeometries() : makeGeometries();
     const byType: number[][] = [[], []];
     for (let i = 0; i < trees.length; i += 4) byType[trees[i + 3]].push(i);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();

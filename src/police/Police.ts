@@ -7,6 +7,7 @@ import type { PhysicsWorld } from '../physics/PhysicsWorld.ts';
 import type { HeightField } from '../world/HeightField.ts';
 import { Graph, type Lane } from '../traffic/Graph.ts';
 import { assets, useCarAttributes } from '../assets/models.ts';
+import { lacquer } from '../render/realism.ts';
 import { CAR_SPEC } from '../vehicle/CarPhysics.ts';
 import { CharacterModel } from '../character/CharacterModel.ts';
 
@@ -99,7 +100,7 @@ export class Police {
   private tracerTtl = 0;
   private beaconOn: THREE.MeshStandardMaterial;
   private beaconOff: THREE.MeshStandardMaterial;
-  private bodyMat = useCarAttributes(new THREE.MeshStandardMaterial({ metalness: 0.3 }));
+  private bodyMat = useCarAttributes(lacquer());
 
   constructor(readonly graph: Graph, private phys: PhysicsWorld, private heights: HeightField) {
     this.beaconOn = new THREE.MeshStandardMaterial({ color: 0x6f95ff, emissive: 0x2a5cff, emissiveIntensity: 3, roughness: 0.2 });

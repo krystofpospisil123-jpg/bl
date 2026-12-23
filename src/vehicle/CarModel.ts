@@ -1,4 +1,5 @@
 // Procedural low-poly car (generic hatchback, no real-world brand). Local +Z = forward.
+import { lacquer } from '../render/realism.ts';
 import * as THREE from 'three';
 import { CAR_SPEC } from './CarPhysics.ts';
 import { assets, useCarAttributes, type CarAsset, type CarType } from '../assets/models.ts';
@@ -292,7 +293,7 @@ function neonGlowTexture(): THREE.CanvasTexture {
   return neonTex;
 }
 function carMaterial() {
-  sharedCarMat ??= useCarAttributes(new THREE.MeshStandardMaterial({ metalness: 0.3 }));
+  sharedCarMat ??= useCarAttributes(lacquer());
   return sharedCarMat;
 }
 

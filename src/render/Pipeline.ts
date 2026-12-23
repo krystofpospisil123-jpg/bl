@@ -10,6 +10,8 @@ import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { realism, DepthGTAOPass, GradeShader } from './realism.ts';
 import type { Environment } from './Environment.ts';
 import { settings, saveSettings, type Quality } from '../config.ts';
 
@@ -47,8 +49,8 @@ export class Pipeline {
     const q = this.quality;
     const dpr = window.devicePixelRatio || 1;
     r.setPixelRatio(q === 'low' ? 1 : Math.min(dpr, q === 'high' ? 1.5 : 1.25));
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 0.85;
+    r.toneMapping = realism ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
+    r.toneMappingExposure = realism ? 1.08 : 0.85;
     const shadows = q !== 'low';
     const shadowsChanged = r.shadowMap.enabled !== shadows || this.env.sun.castShadow !== shadows;
     r.shadowMap.enabled = shadows;
@@ -68,10 +70,11 @@ export class Pipeline {
     if (q === 'low') return;
 
     const size = r.getDrawingBufferSize(new THREE.Vector2());
-    const composer = new EffectComposer(r);
+    const target = realism ? new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(size.x, size.y, THREE.UnsignedIntType) }) : undefined;
+    const composer = new EffectComposer(r, target);
     composer.addPass(new RenderPass(this.scene, this.camera));
     if (q === 'high') {
-      this.gtao = new GTAOPass(this.scene, this.camera, size.x, size.y);
+      this.gtao = realism ? new DepthGTAOPass(this.scene, this.camera, size.x, size.y, { depthTexture: target!.depthTexture! }) : new GTAOPass(this.scene, this.camera, size.x, size.y);
       this.gtao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.5, thickness: 1.5, scale: 1.0, samples: 12 });
       this.gtao.blendIntensity = 0.85;
       composer.addPass(this.gtao);
@@ -79,6 +82,7 @@ export class Pipeline {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.15, 0.45, 1.0);
     composer.addPass(this.bloom);
     composer.addPass(new OutputPass());
+    if (realism) composer.addPass(new ShaderPass(GradeShader));
     composer.addPass(new SMAAPass());
     this.composer = composer;
     this.resize();

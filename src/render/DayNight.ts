@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Environment } from './Environment.ts';
 import { nightU, wetU } from './night.ts';
+import { realism } from './realism.ts';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'fog';
 export const WEATHER_LABEL: Record<Weather, string> = { clear: 'Jasno', cloudy: 'Oblačno', rain: 'Déšť', storm: 'Bouřka', fog: 'Mlha' };
@@ -138,7 +139,7 @@ export class DayNight {
     if (elev > -3) {
       const e = THREE.MathUtils.degToRad(Math.max(elev, 2)), a = THREE.MathUtils.degToRad(azim);
       dir = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)).normalize();
-      intensity = 3.4 * day * light;
+      intensity = (realism ? 4.4 : 3.4) * day * light;
       color.copy(SUN_DAY).lerp(SUN_LOW, low);
     } else {
       // Moonlight from the south-west, high in the sky.
@@ -155,7 +156,7 @@ export class DayNight {
     haze.lerp(RAIN_HAZE.clone().multiplyScalar(0.35 + 0.65 * day), (1 - light) * 0.8);
     if (this.lightning > 0) haze.lerp(new THREE.Color(0xd8e4ff), this.lightning * 0.6);
     const ambient = 0.3 * (0.25 + 0.75 * day) * (0.6 + 0.4 * light) + this.lightning * 1.5;
-    const envI = 0.45 * (0.12 + 0.88 * day) * (0.5 + 0.5 * light);
+    const envI = (realism ? 0.75 : 0.45) * (0.12 + 0.88 * day) * (0.5 + 0.5 * light);
     // Rebuilding the sky's environment map is costly: only when the sun moved a little.
     const u = this.env.sky.material.uniforms;
     u.cloudCoverage.value = this.cur.cloud;

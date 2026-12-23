@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { buildGrass } from './builders/grass.ts';
 import { settings } from '../config.ts';
+import { realism } from '../render/realism.ts';
+import { GrassField } from './builders/grassField.ts';
 import type { WorldData, LoadedChunk } from './WorldData.ts';
 import type { HeightField } from './HeightField.ts';
 import type { Materials } from '../render/materials.ts';
@@ -21,7 +23,7 @@ import { buildLandmarkExtras } from './builders/landmarkExtras.ts';
 
 /** LOD settings: terrain sample stride, ground texture size, tree detail. */
 const DESKTOP_LODS = [
-  { maxDist: 260, stride: 1, tex: 1024, trees: 0 },
+  { maxDist: 260, stride: 1, tex: realism ? 2048 : 1024, trees: 0 },
   { maxDist: 650, stride: 5, tex: 256, trees: 1 },
   { maxDist: Infinity, stride: 5, tex: 128, trees: 1 },
 ];
@@ -48,6 +50,8 @@ interface ChunkState {
   details?: THREE.Mesh;
   /** 3D grass tufts (LOD 0, from the painted ground texture). */
   grass?: THREE.InstancedMesh;
+  /** Grass spots for the dense field around the camera (graphics preview). */
+  grassSpots?: Float32Array;
   trafficSigns?: THREE.Group;
   signItems?: ChunkSigns;
   lampMesh?: THREE.Object3D;
@@ -120,8 +124,20 @@ export class ChunkManager {
   /** Set to false once shared inputs (e.g. the ground photo) are ready. */
   paused = true;
 
+  private field?: GrassField;
+  private fieldDirty = false;
+
+  private updateField(viewer: THREE.Vector3) {
+    if (!realism || this.mobile || settings.quality === 'low') return;
+    if (!this.field) this.root.add((this.field = new GrassField(this.heights)).mesh);
+    const near = [...this.states.values()].filter((s) => s.grassSpots && s.lod === 0 && viewer.x > s.rect.minX - 55 && viewer.x < s.rect.maxX + 55 && viewer.z > s.rect.minZ - 55 && viewer.z < s.rect.maxZ + 55);
+    this.field.update(viewer, near.map((s) => s.grassSpots!), this.fieldDirty);
+    this.fieldDirty = false;
+  }
+
   update(viewer: THREE.Vector3) {
     if (this.paused) return;
+    this.updateField(viewer);
     const m = this.world.manifest;
     const { minX: X0, minZ: Z0 } = m.bounds, S = m.chunkSize;
     const reach = this.viewDistance + HYSTERESIS;
@@ -446,7 +462,10 @@ export class ChunkManager {
       st.grass = undefined;
     }
     const spots = tex.userData.grass as Float32Array | undefined;
-    if (spots && !this.mobile && settings.quality !== 'low' && st.group) {
+    if (realism) {
+      st.grassSpots = spots;
+      this.fieldDirty = true;
+    } else if (spots && !this.mobile && settings.quality !== 'low' && st.group) {
       st.grass = buildGrass(spots, this.heights) ?? undefined;
       if (st.grass) {
         st.grass.visible = st.lod === 0;

@@ -3,6 +3,8 @@
 //  - benches and bins along pedestrian squares,
 //  - parked cars filling OSM parking areas (with collision boxes),
 //  - shrubs along residential buildings.
+import { realism } from '../../render/realism.ts';
+import { makeLeafShrub } from './leafTrees.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { ChunkData } from '../format.ts';
@@ -78,6 +80,7 @@ let carGeo: { paint: THREE.BufferGeometry; detail: THREE.BufferGeometry } | null
 export interface PropMaterials {
   props: THREE.Material;
   jets: THREE.Material;
+  trees: THREE.Material;
   parkedCars: THREE.Material;
 }
 
@@ -94,6 +97,8 @@ function hash(a: number, b: number) {
   const h = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return h - Math.floor(h);
 }
+
+let leafShrub: THREE.BufferGeometry | null = null;
 
 export function buildStreetProps(data: ChunkData, rect: Rect, heights: HeightField, scene: PropSpot[], mats: PropMaterials): ChunkProps {
   library ??= makeLibrary();
@@ -204,7 +209,8 @@ export function buildStreetProps(data: ChunkData, rect: Rect, heights: HeightFie
   for (const kind of Object.keys(spots) as GeoKind[]) {
     const list = spots[kind];
     if (!list.length) continue;
-    const mesh = new THREE.InstancedMesh(library[kind], kind === 'jet' ? mats.jets : mats.props, list.length);
+    const leafy = realism && kind === 'shrub';
+    const mesh = new THREE.InstancedMesh(leafy ? (leafShrub ??= makeLeafShrub()) : library[kind], kind === 'jet' ? mats.jets : leafy ? mats.trees : mats.props, list.length);
     list.forEach((s, i) => {
       const y = heights.sample(s.x, s.z) - (kind === 'shrub' ? 0.15 : 0.02);
       const scale = kind === 'planter' ? new THREE.Vector3(s.s, 1, s.s) : kind === 'jet' ? new THREE.Vector3(1, 1.3, 1) : new THREE.Vector3(s.s, s.s, s.s);
