@@ -79,6 +79,16 @@ export class WorldData {
     return res.arrayBuffer();
   }
 
+  /** Realistic people (scripts/people): bodies, skin and cloth textures. */
+  async loadPeople(): Promise<[ArrayBuffer, ImageBitmap, ImageBitmap]> {
+    const file = async () => {
+      const res = await this.get('models/people.bin');
+      if (!res.ok) throw new Error(`models/people.bin: ${res.status}`);
+      return res.arrayBuffer();
+    };
+    return Promise.all([file(), this.loadImage('models/people-skin.jpg'), this.loadImage('models/people-maps.png')]);
+  }
+
   async loadGraphs(): Promise<RoadGraphs> {
     const res = await this.get(this.manifest.graphFile ?? 'roads.json');
     if (!res.ok) throw new Error(`roads.json not found (${res.status}). Run "npm run data:build".`);

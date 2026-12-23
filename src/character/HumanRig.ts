@@ -4,6 +4,8 @@
 // legs, hair, shoes, sleeve, shin) from per-instance colours, so a whole crowd with different
 // clothes is drawn with one instanced mesh per body part (a few draw calls for everyone).
 import * as THREE from 'three';
+import { proposal } from '../render/realism.ts';
+import { PeopleCrowd } from './People.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 export type HairStyle = 'short' | 'long' | 'bun' | 'cap' | 'bald' | 'ponytail';
@@ -251,7 +253,18 @@ export class HumanCrowd {
   readonly foreR: THREE.Matrix4[] = [];
   readonly headM: THREE.Matrix4[] = [];
 
+  /** Realistic people (?nova) draw themselves. */
+  private real?: PeopleCrowd;
+
   constructor(readonly max: number, castShadow = true) {
+    for (let i = 0; i < max; i++) {
+      this.foreR.push(new THREE.Matrix4());
+      this.headM.push(new THREE.Matrix4());
+    }
+    if (proposal) {
+      this.real = new PeopleCrowd(this.group, max, castShadow);
+      return;
+    }
     const g = buildGeometries();
     const mat = humanMaterial();
     const add = (key: string, geo: THREE.BufferGeometry) => {
@@ -270,18 +283,16 @@ export class HumanCrowd {
     };
     for (const p of PARTS) add(p, g[p]);
     for (const s of HAIR_STYLES) add(`hair:${s}`, g.hair[s]);
-    for (let i = 0; i < max; i++) {
-      this.foreR.push(new THREE.Matrix4());
-      this.headM.push(new THREE.Matrix4());
-    }
   }
 
   set count(n: number) {
+    if (this.real) this.real.count = n;
     for (const mesh of this.meshes.values()) mesh.count = n;
   }
 
   /** Sets the clothes of person `i`. */
   setOutfit(i: number, o: Outfit) {
+    if (this.real) return this.real.setOutfit(i, o);
     this.outfits[i] = o;
     this.styles[i] = o.hairStyle ?? 'short';
     const cols = [o.skin, o.top, o.legs, o.hair, o.shoes].map((h) => new THREE.Color(h));
@@ -300,6 +311,7 @@ export class HumanCrowd {
 
   /** Places person `i` with the root matrix (feet, facing +Z) in the given pose. */
   setPose(i: number, root: THREE.Matrix4, p: Pose) {
+    if (this.real) return this.real.setPose(i, root, p, this.foreR[i], this.headM[i]);
     const o = this.outfits[i] ?? DEFAULT_OUTFIT;
     const build = o.build ?? 0;
     const e = new THREE.Euler();
@@ -342,10 +354,12 @@ export class HumanCrowd {
 
   /** Call after setting poses for this frame. */
   commit() {
+    this.real?.commit();
     for (const mesh of this.meshes.values()) mesh.instanceMatrix.needsUpdate = true;
   }
 
   dispose() {
+    this.real?.dispose();
     for (const mesh of this.meshes.values()) {
       mesh.geometry.dispose();
       mesh.dispose();

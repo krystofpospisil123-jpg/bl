@@ -2,6 +2,7 @@
 // and a free camera for exploring.
 import * as THREE from 'three';
 import { loadModels } from '../assets/models.ts';
+import { setPeople, setPeopleEye } from '../character/People.ts';
 import { applyPhotoFacades } from '../render/facades.ts';
 import { signMaterial } from '../world/builders/trafficSigns.ts';
 import type { WorldData } from '../world/WorldData.ts';
@@ -12,6 +13,7 @@ import { DayNight, WEATHER_LABEL, type Weather } from '../render/DayNight.ts';
 import { Activities } from './Activities.ts';
 import { NightLights } from '../render/NightLights.ts';
 import { overviewHole } from '../render/materials.ts';
+import { proposal } from '../render/realism.ts';
 import { Pipeline, QUALITY_LABEL } from '../render/Pipeline.ts';
 import { settings, saveSettings } from '../config.ts';
 import { Environment, buildOverviewMesh } from '../render/Environment.ts';
@@ -281,7 +283,8 @@ export class Game {
       (err) => console.warn('Fotky fasád se nenačetly, zůstávají kreslené', err),
     );
     // Car and pedestrian models are needed before the first chunks (parked cars) and traffic.
-    const models = Promise.all([world.loadModelsFile(), world.loadSportsCarsFile()]).then(([buf, sports]) => loadModels(buf, sports)).catch((err) => {
+    const people = proposal ? world.loadPeople().then((d) => setPeople(...d)).catch((err) => console.error('Postavy se nenačetly', err)) : null;
+    const models = Promise.all([world.loadModelsFile(), world.loadSportsCarsFile(), people]).then(([buf, sports]) => loadModels(buf, sports)).catch((err) => {
       console.error('Modely aut a postav se nenačetly, používám jednoduché tvary', err);
     }).finally(() => (this.modelsReady = true));
     Promise.all([world.loadGroundPhoto().catch(() => null), models]).then(([photo]) => {
@@ -1608,6 +1611,7 @@ export class Game {
   }
 
   private frame() {
+    setPeopleEye(this.camera.position);
     this.timer.update();
     const realDt = Math.min(this.timer.getDelta(), 0.1);
     if (this.timeScale < 1 && performance.now() > this.slowUntil) this.timeScale = Math.min(1, this.timeScale + realDt * 2.5);
