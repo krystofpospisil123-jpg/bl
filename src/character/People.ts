@@ -7,7 +7,7 @@ import { DEFAULT_OUTFIT, type Outfit, type Pose } from './HumanRig.ts';
 
 const VARIANTS = ['m1', 'm2', 'f1', 'f2'] as const;
 const HAIR = ['short', 'crop', 'ponytail', 'bun', 'long', 'cap'] as const;
-const BONES = 11, ROW = BONES * 3 + 7;
+const BONES = 13, ROW = BONES * 3 + 7;
 /** Beyond this distance (m) people use the simplified meshes. */
 const NEAR = 14;
 
@@ -20,7 +20,7 @@ interface Rig {
   pelvis: THREE.Vector3; waist: THREE.Vector3; neck: THREE.Vector3; drop: number;
   sh: THREE.Vector3[]; el: THREE.Vector3[]; hip: THREE.Vector3[]; knee: THREE.Vector3[];
   armFix: THREE.Matrix4[]; foreFix: THREE.Matrix4[]; thighFix: THREE.Matrix4[]; shinFix: THREE.Matrix4[];
-  arm: number; thigh: number;
+  arm: number; thigh: number; shin: number; ankle: THREE.Vector3[];
 }
 
 let data: { geo: Record<string, THREE.BufferGeometry>; rigs: Rig[]; skin: THREE.Texture; maps: THREE.Texture } | null = null;
@@ -45,6 +45,12 @@ export function setPeople(buf: ArrayBuffer, skin: ImageBitmap, maps: ImageBitmap
     g.setAttribute('info', new THREE.BufferAttribute(new Uint8Array(buf, base + r.info[0], r.info[1]), 4));
     g.setAttribute('boneI', new THREE.BufferAttribute(new Uint8Array(buf, base + r.bi[0], r.bi[1]), 4));
     g.setAttribute('boneW', new THREE.BufferAttribute(new Uint8Array(buf, base + r.bw[0], r.bw[1]), 4, true));
+    // Shoes turn at the ankle: bones 11 and 12, which the file does not have.
+    const { info, boneI, boneW } = g.attributes, pos = g.attributes.position;
+    for (let i = 0; i < pos.count; i++) if (info.getX(i) === 4 || info.getX(i) === 10) {
+      boneI.setXYZW(i, pos.getX(i) > 0 ? 11 : 12, 0, 0, 0);
+      (boneW.array as Uint8Array).set([255, 0, 0, 0], i * 4);
+    }
     g.setIndex(new THREE.BufferAttribute(new Uint32Array(buf, base + r.i[0], r.i[1]), 1));
     return g;
   };
@@ -69,7 +75,7 @@ export function setPeople(buf: ArrayBuffer, skin: ImageBitmap, maps: ImageBitmap
       pelvis, waist: new THREE.Vector3(0, hip[0].y + 0.12, hip[0].z), neck: j('neck'),
       // Straightened legs are a little longer than the slightly spread ones of the rest shape.
       drop: thigh + shin - (hip[0].y - ankle[0].y),
-      sh, el, hip, knee, arm: sh[0].distanceTo(el[0]), thigh,
+      sh, el, hip, knee, arm: sh[0].distanceTo(el[0]), thigh, shin, ankle,
       armFix: [0, 1].map((s) => fix(sh[s], el[s])), foreFix: [0, 1].map((s) => fix(el[s], hand[s])),
       thighFix: [0, 1].map((s) => fix(hip[s], knee[s])), shinFix: [0, 1].map((s) => fix(knee[s], ankle[s])),
     });
@@ -210,13 +216,13 @@ function material(tex: THREE.Texture) {
         if (pSkin > 0.5) outgoingLight += diffuseColor.rgb * vec3(0.10, 0.028, 0.016) * pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.0) * dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.6));
         #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'people-v1';
+  mat.customProgramCacheKey = () => 'people-v2';
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   depth.onBeforeCompile = (sh) => {
     sh.uniforms.uPeople = { value: tex };
     sh.vertexShader = skinVertex(sh.vertexShader);
   };
-  depth.customProgramCacheKey = () => 'people-depth-v1';
+  depth.customProgramCacheKey = () => 'people-depth-v2';
   return { mat, depth };
 }
 
@@ -265,11 +271,11 @@ export class PeopleCrowd {
     const d = this.table.image.data as Float32Array, at = (i * ROW + BONES * 3) * 4, c = new THREE.Color();
     [o.skin, o.top, o.legs, o.hair, o.shoes].forEach((h, k) => {
       c.setHex(h);
-      // Skin a little deeper and warmer, fabrics and leather less saturated than the flat colours.
+      // Skin a little deeper and warmer, fabrics and leather a touch darker than the flat colours.
       if (k === 0) c.setRGB(c.r * 0.88, c.g * 0.78, c.b * 0.71);
       else if (k !== 3) {
         const l = c.r * 0.3 + c.g * 0.59 + c.b * 0.11;
-        c.setRGB((c.r + (l - c.r) * 0.38) * 0.72, (c.g + (l - c.g) * 0.38) * 0.72, (c.b + (l - c.b) * 0.38) * 0.72);
+        c.setRGB((c.r + (l - c.r) * 0.06) * 0.86, (c.g + (l - c.g) * 0.06) * 0.86, (c.b + (l - c.b) * 0.06) * 0.86);
       }
       d.set([c.r, c.g, c.b, 1], at + k * 4);
     });
@@ -300,7 +306,7 @@ export class PeopleCrowd {
     const h = (o.height ?? 1) * 1.015, w = h * (1 + build * 0.5);
     const base = root.clone().multiply(m2.makeScale(w, h, w));
     const pv = rig.pelvis;
-    const pelvis = rot(move(base.clone(), pv.x, pv.y + rig.drop + p.y, pv.z), p.lean, p.twist, p.sway, 'YXZ');
+    const pelvis = rot(move(base.clone(), pv.x + p.x, pv.y + rig.drop + p.y, pv.z), p.lean, p.twist, p.sway, 'YXZ');
     write(0, pelvis, pv);
     const chest = rot(move(pelvis.clone(), 0, rig.waist.y - pv.y, 0), p.chestX, p.chestTwist, p.chestZ, 'YXZ');
     write(1, chest, rig.waist);
@@ -317,7 +323,9 @@ export class PeopleCrowd {
       const hip = s ? p.rHip : p.lHip, H = rig.hip[s];
       const thigh = rot(move(pelvis.clone(), H.x, H.y - pv.y, H.z - pv.z), hip[0], 0, hip[1]);
       write(7 + s, thigh, H, rig.thighFix[s]);
-      write(9 + s, rot(move(thigh.clone(), 0, -rig.thigh, 0), s ? p.rKnee : p.lKnee, 0, 0), rig.knee[s], rig.shinFix[s]);
+      const shin = rot(move(thigh.clone(), 0, -rig.thigh, 0), s ? p.rKnee : p.lKnee, 0, 0);
+      write(9 + s, shin, rig.knee[s], rig.shinFix[s]);
+      write(11 + s, rot(move(shin.clone(), 0, -rig.shin, 0), s ? p.rFoot : p.lFoot, 0, 0), rig.ankle[s]);
     }
     const g = this.group.matrixWorld.elements, e = pelvis.elements;
     const x = g[0] * e[12] + g[4] * e[13] + g[8] * e[14] + g[12], y = g[1] * e[12] + g[5] * e[13] + g[9] * e[14] + g[13], z = g[2] * e[12] + g[6] * e[13] + g[10] * e[14] + g[14];

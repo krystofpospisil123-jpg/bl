@@ -4,18 +4,19 @@
 import * as THREE from 'three';
 import type { HeightField } from '../world/HeightField.ts';
 import { Graph, type Lane } from './Graph.ts';
-import { HumanCrowd, walkPose, limpPose, restPose, type Outfit, type HairStyle } from '../character/HumanRig.ts';
+import { HumanCrowd, walkPose, stepLength, limpPose, restPose, type Outfit, type HairStyle } from '../character/HumanRig.ts';
 
 const MAX_PEDS = 24;
 const SPAWN_MIN = 35, SPAWN_MAX = 170, DESPAWN = 210;
 const SIDEWALK = new Set(['residential', 'unclassified', 'tertiary', 'secondary']);
 const ROAD_HALF_WIDTH: Record<string, number> = { residential: 3, unclassified: 3, tertiary: 3.5, secondary: 4.25 };
 
-const TOPS = [0x8a2f2f, 0x2f5a8a, 0x3f6f3a, 0xc9a23a, 0x5a4a6a, 0xd8d4c8, 0x2b2b2b, 0xb86a3a, 0x6a8fa8, 0xe7e2d6, 0x9b2d5a, 0x2c6b6b, 0x7a7f86];
-const LEGS = [0x2e3442, 0x3a3a3a, 0x4a5a7a, 0x6b5a45, 0x1e1e22, 0x8a8478, 0x34465e, 0xb9ad94];
+const TOPS = [0x8a2f2f, 0x2f5a8a, 0x3f6f3a, 0xc9a23a, 0x5a4a6a, 0xd8d4c8, 0x2b2b2b, 0xb86a3a, 0x6a8fa8, 0xe7e2d6, 0x9b2d5a, 0x2c6b6b, 0x7a7f86,
+  0xd23b2f, 0xf0b429, 0x2e8fd0, 0x3fa65a, 0xe2628a, 0xf07f2e, 0x7a4fc0, 0x27b0a8, 0xf4f1e8];
+const LEGS = [0x2e3442, 0x3a3a3a, 0x4a5a7a, 0x6b5a45, 0x1e1e22, 0x8a8478, 0x34465e, 0xb9ad94, 0x3f66a8, 0x7a3040, 0x4f6a3a];
 const SKINS = [0xf1d0b5, 0xe8c0a0, 0xd6a684, 0xb88466, 0x8d5f45, 0x6b4430];
 const HAIRS = [0x1d1612, 0x3a2a1e, 0x5a3c22, 0x8a6236, 0xc9a66b, 0x9a9690, 0x6e2a1a];
-const SHOES = [0x1f1f1f, 0xe8e6e0, 0x5a3a24, 0x2a3550, 0x8a1f1f];
+const SHOES = [0x1f1f1f, 0xe8e6e0, 0x5a3a24, 0x2a3550, 0x8a1f1f, 0xf4f4f2, 0x2f7fd0];
 
 const pick = <T,>(a: T[]) => a[Math.floor(Math.random() * a.length)];
 
@@ -216,7 +217,7 @@ export class Pedestrians {
         d = Math.atan2(Math.sin(d), Math.cos(d));
         p.yaw += d * k;
       }
-      p.phase += (p.panic > 0 ? 4.2 : p.speed) * dt * Math.PI * 1.1;
+      p.phase += (speed / stepLength(speed)) * dt * Math.PI;
     }
     for (let i = this.peds.length - 1; i >= 0; i--) if (this.peds[i].speed < 0) this.peds.splice(i, 1);
     this.render();
@@ -238,7 +239,7 @@ export class Pedestrians {
       q.setFromEuler(e);
       root.compose(lying ? p.pos.clone().add(new THREE.Vector3(0, 0.12, 0)) : p.pos, q, one);
       if (lying) limpPose(this.pose);
-      else walkPose(this.pose, p.phase, p.panic > 0 ? 4.6 : p.speed, this.time + i * 7.3);
+      else walkPose(this.pose, p.phase, p.panic > 0 ? 4.2 : p.speed, this.time + i * 7.3, (p.speed * 7.7) % 1);
       this.crowd.setPose(i, root, this.pose);
     });
     for (let i = this.peds.length; i < MAX_PEDS; i++) this.slots[i] = null;

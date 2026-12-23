@@ -288,7 +288,7 @@ export class Game {
     const again = <T,>(load: () => Promise<T>) => load().catch(() => new Promise((r) => setTimeout(r, 1500)).then(load));
     const people = realism ? again(() => world.loadPeople()).then((d) => setPeople(...d)).catch((err) => console.error('Postavy se nenačetly', err)) : null;
     const cars = realism ? again(() => world.loadRealCars()).then((d) => setRealCars(...d)).catch((err) => console.error('Nová auta se nenačetla', err)) : null;
-    const models = Promise.all([world.loadModelsFile(), world.loadSportsCarsFile(), people, cars]).then(([buf, sports]) => loadModels(buf, sports)).catch((err) => {
+    const models = Promise.all([world.loadModelsFile(), realism ? null : world.loadSportsCarsFile(), people, cars]).then(([buf, sports]) => loadModels(buf, sports)).catch((err) => {
       console.error('Modely aut a postav se nenačetly, používám jednoduché tvary', err);
     }).finally(() => (this.modelsReady = true));
     Promise.all([world.loadGroundPhoto().catch(() => null), models]).then(([photo]) => {

@@ -28,8 +28,36 @@ function patchGeometry() {
   return g;
 }
 
+/** A handful of meadow flowers: thin stems with open blossoms (petals take the instance colour). */
+function flowerGeometry() {
+  const rnd = seeded(9), pos: number[] = [], nor: number[] = [], col: number[] = [], petal: number[] = [];
+  const tri = (p: number[][], c: number[], own: number) => {
+    for (const q of p) { pos.push(...q); nor.push(0, 1, 0); col.push(...c); petal.push(own); }
+  };
+  for (let b = 0; b < 11; b++) {
+    const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.8, x = Math.cos(a) * r, z = Math.sin(a) * r, h = 0.15 + rnd() * 0.16, R = 0.03 + rnd() * 0.018, tx = (rnd() - 0.5) * 0.5, tz = (rnd() - 0.5) * 0.5;
+    tri([[x - 0.004, 0, z], [x + 0.004, 0, z], [x, h, z]], [0.08, 0.16, 0.03], 0);
+    const rim = (t: number, k: number) => [x + Math.cos(t) * R * k, h + 0.006 + (Math.cos(t) * tx + Math.sin(t) * tz) * R * k, z + Math.sin(t) * R * k];
+    for (let i = 0; i < 6; i++) {
+      const t = (i / 6) * 6.283, s = 0.85 + rnd() * 0.25;
+      tri([[x, h, z], rim(t + 0.48, 1), rim(t - 0.48, 1)], [s, s, s], 1);
+      tri([[x, h + 0.008, z], rim(t + 0.53, 0.36), rim(t - 0.53, 0.36)].map((q) => [q[0], q[1] + 0.004, q[2]]), [0.75, 0.42, 0.02], 0);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('petal', new THREE.Float32BufferAttribute(petal, 1));
+  return g;
+}
+
+/** Dandelions, daisies, poppies, bluebells, clover. */
+const FLOWERS = [0xffc800, 0xffc800, 0xffffff, 0xffffff, 0xf0301c, 0x5a6cf0, 0xe070c0].map((h) => new THREE.Color(h));
+
 export class GrassField {
   readonly mesh: THREE.InstancedMesh;
+  private flowers: THREE.InstancedMesh;
   private at = new THREE.Vector3(1e9, 0, 0);
 
   constructor(private heights: HeightField) {
@@ -51,6 +79,19 @@ export class GrassField {
     this.mesh.count = 0;
     this.mesh.frustumCulled = false;
     this.mesh.receiveShadow = true;
+    const f = m.clone();
+    f.onBeforeCompile = (s, r) => {
+      m.onBeforeCompile(s, r);
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float petal;')
+        .replace('#include <color_vertex>', 'vColor = vec4(color * mix(vec3(1.0), instanceColor.rgb, petal), 1.0);');
+    };
+    f.customProgramCacheKey = () => 'flower-field-v1';
+    this.flowers = new THREE.InstancedMesh(flowerGeometry(), f, 900);
+    this.flowers.setColorAt(0, new THREE.Color(1, 1, 1));
+    this.flowers.count = 0;
+    this.flowers.frustumCulled = false;
+    this.flowers.receiveShadow = true;
+    this.mesh.add(this.flowers);
   }
 
   /** Refills the field when the camera has moved a few metres (or `force`). */
@@ -59,7 +100,7 @@ export class GrassField {
     this.at.copy(cam);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color(), n = new THREE.Vector3();
     const tilt = new THREE.Quaternion();
-    let k = 0;
+    let k = 0, fk = 0;
     for (const list of spots) for (let i = 0; i < list.length && k < MAX; i += 2) {
       const x = list[i], z = list[i + 1], dx = x - cam.x, dz = z - cam.z;
       if (dx * dx + dz * dz > (RANGE + 5) ** 2) continue;
@@ -68,9 +109,19 @@ export class GrassField {
       const r = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1, r2 = (r * 7.31) % 1;
       q.setFromAxisAngle(up, r * 6.283).premultiply(tilt.setFromUnitVectors(up, n));
       this.mesh.setMatrixAt(k, m.compose(p.set(x, h.sample(x, z) - 0.01, z), q, s.set(1, 0.75 + r2 * 0.6, 1)));
+      // Flowers grow in loose groups, each group mostly of one kind.
+      const group = Math.sin(x * 0.11 + 1.3) * Math.sin(z * 0.13 + 0.4) + 0.5 * Math.sin(x * 0.31 - z * 0.27);
+      if (group > -0.05 && r2 < 0.6 && fk < 900) {
+        const kind = Math.floor(Math.abs(Math.sin(Math.floor(x / 9) * 127.1 + Math.floor(z / 9) * 311.7) * 43758.5) % 1 * FLOWERS.length);
+        this.flowers.setMatrixAt(fk, m.scale(s.set(1, 1.25, 1)));
+        this.flowers.setColorAt(fk++, FLOWERS[r > 0.8 ? 2 : kind]);
+      }
       this.mesh.setColorAt(k++, c.setRGB(0.88 + r * 0.24, 0.9 + r2 * 0.16, 0.85 + r * 0.2));
     }
     this.mesh.count = k;
+    this.flowers.count = fk;
+    this.flowers.instanceMatrix.needsUpdate = true;
+    if (this.flowers.instanceColor) this.flowers.instanceColor.needsUpdate = true;
     this.mesh.instanceMatrix.needsUpdate = true;
     if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true;
   }

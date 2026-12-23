@@ -5,6 +5,7 @@
 // clothes is drawn with one instanced mesh per body part (a few draw calls for everyone).
 import * as THREE from 'three';
 import { realism } from '../render/realism.ts';
+import { blendPose, gait, stepLength as gaitStep } from './gait.ts';
 import { PeopleCrowd } from './People.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
@@ -39,8 +40,8 @@ const HAIR_STYLES: HairStyle[] = ['short', 'long', 'bun', 'cap', 'ponytail'];
 
 /** Joint angles of one pose (radians); see `restPose`. */
 export interface Pose {
-  /** Hips: height offset, forward lean, sideways sway, turn. */
-  y: number; lean: number; sway: number; twist: number;
+  /** Hips: sideways and height offset, forward lean, sideways sway, turn. */
+  x: number; y: number; lean: number; sway: number; twist: number;
   /** Chest relative to the hips. */
   chestTwist: number; chestX: number; chestZ: number;
   headX: number; headY: number; headZ: number;
@@ -50,12 +51,14 @@ export interface Pose {
   /** Hips: x forward/back (negative = forward), z out; knee bend (positive). */
   lHip: [number, number]; lKnee: number;
   rHip: [number, number]; rKnee: number;
+  /** Ankles: toe down (positive) or up. Only the realistic bodies have them. */
+  lFoot: number; rFoot: number;
 }
 
 export function restPose(): Pose {
   return {
-    y: 0, lean: 0, sway: 0, twist: 0, chestTwist: 0, chestX: 0, chestZ: 0, headX: 0, headY: 0, headZ: 0,
-    lSh: [0, 0, 0.07], lEl: -0.12, rSh: [0, 0, -0.07], rEl: -0.12, lHip: [0, 0.02], lKnee: 0.03, rHip: [0, -0.02], rKnee: 0.03,
+    x: 0, y: 0, lean: 0, sway: 0, twist: 0, chestTwist: 0, chestX: 0, chestZ: 0, headX: 0, headY: 0, headZ: 0,
+    lSh: [0, 0, 0.07], lEl: -0.12, rSh: [0, 0, -0.07], rEl: -0.12, lHip: [0, 0.02], lKnee: 0.03, rHip: [0, -0.02], rKnee: 0.03, lFoot: 0, rFoot: 0,
   };
 }
 
@@ -371,8 +374,27 @@ export class HumanCrowd {
 
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
-/** Walk / run cycle. `phase` advances with distance; `speed` in m/s; `t` seconds (idle motion). */
-export function walkPose(out: Pose, phase: number, speed: number, t: number): Pose {
+/** Length of one step (m) at a speed; the walk phase advances by π per step. */
+export function stepLength(speed: number): number {
+  return realism ? gaitStep(speed) : speed > 4 ? 1.55 : 1.1;
+}
+
+const standing = restPose();
+
+/**
+ * Walk / run cycle. `phase` advances with distance (see stepLength); `speed` in m/s; `t` seconds
+ * (idle motion); `manner` 0..1 is the person's own way of walking.
+ */
+export function walkPose(out: Pose, phase: number, speed: number, t: number, manner = 0.5): Pose {
+  if (realism) {
+    // The first and last step grow out of the standing pose.
+    const k = clamp01((speed - 0.1) / 0.6);
+    if (k <= 0) return idlePose(out, t);
+    Object.assign(out, restPose());
+    gait(out, phase, speed, manner);
+    if (k < 1) blendPose(out, idlePose(standing, t), 1 - k * k * (3 - 2 * k));
+    return out;
+  }
   const r = restPose();
   Object.assign(out, r);
   const run = clamp01((speed - 3.2) / 2.5);

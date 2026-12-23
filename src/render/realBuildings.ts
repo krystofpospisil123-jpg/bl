@@ -2,6 +2,7 @@
 // bitumen or gravel flat roofs, calmer plaster with rain streaks, and windows that mirror the
 // sky. Everything is computed in the shaders, so the buildings cost no extra geometry.
 import * as THREE from 'three';
+import { evenShade } from './realism.ts';
 
 /** Roof overhang over a wall (m) for a house of the given width. */
 export const overhang = (width: number) => (width > 5 ? 0.42 : 0.2);
@@ -37,7 +38,7 @@ export function pitchedRoof(): THREE.MeshStandardMaterial {
       float row = floor(p.y / size.y);
       vec2 q = vec2(p.x / size.x + (clay > 0.5 ? 0.0 : 0.5 * mod(row, 2.0)), p.y / size.y), f = fract(q), id = floor(q);
       float aa = max(fwidth(q.x), fwidth(q.y)), near = 1.0 - smoothstep(0.25, 0.7, aa), one = bh(id + 7.0), patches = bn(vRoofP.xz * 0.35 + 9.0), fine = bn(p * 9.0);
-      vec3 col = mix(vec3(lum), base, mix(1.0, 0.70, clay)) * mix(vec3(1.0), vec3(0.66, 0.76, 0.60), clay);
+      vec3 col = mix(vec3(lum), base, mix(1.0, 0.92, clay)) * mix(vec3(1.0), vec3(0.80, 0.84, 0.62), clay);
       float shade = 1.0;
       if (metal > 0.5) {
         float s = abs(fract(p.x / 0.55) - 0.5) * 0.55, w = fwidth(p.x);
@@ -58,8 +59,9 @@ export function pitchedRoof(): THREE.MeshStandardMaterial {
       float moss = smoothstep(0.60, 0.85, bn(vRoofP.xz * 0.9) * 0.6 + bn(p * 3.1) * 0.4) * (0.35 + 0.65 * smoothstep(2.6, 0.0, p.y)) * (1.0 - metal);
       col = mix(col, vec3(0.075, 0.082, 0.04), moss * 0.5);
       diffuseColor.rgb = gl_FrontFacing ? col : vec3(0.16, 0.10, 0.06);`);
+    evenShade(sh, 0.6);
   };
-  m.customProgramCacheKey = () => 'real-pitched-v1';
+  m.customProgramCacheKey = () => 'real-pitched-v3';
   return m;
 }
 
@@ -80,8 +82,9 @@ export function flatRoof(): THREE.MeshStandardMaterial {
       float puddle = smoothstep(0.55, 0.78, bn(p * 0.17 + 31.0) * 0.8 + 0.2 * b); col = mix(col, col * vec3(0.74, 0.72, 0.68), puddle * 0.8);
       rH = (0.004 * g + 0.004 * seam) * near; rRough = 0.92 - 0.2 * puddle;
       diffuseColor.rgb = col;`);
+    evenShade(sh, 0.6);
   };
-  m.customProgramCacheKey = () => 'real-flat-v1';
+  m.customProgramCacheKey = () => 'real-flat-v2';
   return m;
 }
 
@@ -98,8 +101,8 @@ export function realFacade(mat: THREE.MeshStandardMaterial) {
       .replace('* uNight * 1.4;', '* uNight * (0.35 + 1.1 * fract(wh * 7.3));')
       .replace('varying vec2 vFacadeUv;', `varying vec2 vFacadeUv;\n${NOISE}`)
       .replace(/diffuseColor\.rgb \*= mix\(vec3\(1\.0\), mix\(vColor\.rgb/, `
-        vec3 wallC = vColor.rgb; { float l = dot(wallC, vec3(0.3, 0.59, 0.11)); wallC = mix(vec3(l), wallC, 0.72) * vec3(0.90, 0.885, 0.86); }
-        accent = mix(vec3(dot(accent, vec3(0.3, 0.59, 0.11))), accent, 0.6) * 0.85;
+        vec3 wallC = vColor.rgb; { float l = dot(wallC, vec3(0.3, 0.59, 0.11)); wallC = max(mix(vec3(l), wallC, 1.45), 0.0) * vec3(0.95, 0.925, 0.885); }
+        accent = mix(vec3(dot(accent, vec3(0.3, 0.59, 0.11))), accent, 1.0) * 0.92;
         diffuseColor.rgb *= mix(vec3(1.0), mix(wallC`)
       .replace('float facadeTint =', `
         {
@@ -125,6 +128,7 @@ export function realFacade(mat: THREE.MeshStandardMaterial) {
           float fr = 0.22 + 0.78 * pow(1.0 - abs(dot(V, N)), 5.0);
           totalEmissiveRadiance += mix(low, up3, smoothstep(edge - 0.01, edge + 0.01, R.y)) * fr * (1.0 - 0.6 * uNight);
         }`);
+    evenShade(sh, 0.6);
   };
-  mat.customProgramCacheKey = () => 'real-facade-v2';
+  mat.customProgramCacheKey = () => 'real-facade-v4';
 }

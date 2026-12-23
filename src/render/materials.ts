@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { useCarAttributes } from '../assets/models.ts';
 import { makeFacadeAtlas, applyFacadeAtlas, makeFacadeDetail } from './facades.ts';
 import { makeNoiseCanvas } from './noise.ts';
-import { realism, makeGrassTile, makeAsphaltTile, makeLeafAtlas, lacquer } from './realism.ts';
+import { realism, makeGrassTile, makeAsphaltTile, makeLeafAtlas, lacquer, evenShade } from './realism.ts';
 import { flatRoof, pitchedRoof, realFacade } from './realBuildings.ts';
 export { makeNoiseCanvas } from './noise.ts';
 
@@ -121,7 +121,7 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
         roughnessFactor = mix(roughnessFactor, 0.12 + 0.2 * (1.0 - patches), uWet * asphalt);`);
     if (realism) closeUpGround(shader);
   };
-  mat.customProgramCacheKey = () => (realism ? 'ground-detail-nova1' : 'ground-detail-v5');
+  mat.customProgramCacheKey = () => (realism ? 'ground-detail-nova3' : 'ground-detail-v5');
 }
 
 /** Close-up lawn and asphalt with relief, blended into the painted ground near the camera. */
@@ -134,7 +134,7 @@ function closeUpGround(shader: { fragmentShader: string }) {
       vec3 gTex = mix(texture2D(grassTile, gUv).rgb, texture2D(grassTile, gUv2).rgb, smoothstep(0.35, 0.65, dFar));
       vec3 gAvg = vec3(0.092, 0.112, 0.034);
       // Painted colour keeps the large shapes, the tile brings the blades; greens are toned down.
-      vec3 lawn = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.72) * vec3(1.08, 0.96, 0.8);
+      vec3 lawn = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 1.0) * vec3(1.06, 1.08, 0.72);
       diffuseColor.rgb = mix(diffuseColor.rgb, lawn * mix(vec3(1.0), gTex / gAvg, 0.8) * (1.0 - 0.12 * uWet), green);
       float aTex = mix(texture2D(asphaltTile, vWorldXZ / 1.5).r, texture2D(asphaltTile, gUv2 * 1.9).r, 0.35);
       diffuseColor.rgb *= mix(1.0, 0.45 + 1.15 * aTex, asphalt);
@@ -149,6 +149,7 @@ function closeUpGround(shader: { fragmentShader: string }) {
         float near = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition));
         normal = normalize(mix(normal, normalize(abs(det) * normal - grad), near));
       }`);
+  evenShade(shader);
 }
 
 /** Radius (m) around the camera where detailed chunks cover the ground: the coarse distant terrain is not drawn there. */
@@ -194,6 +195,10 @@ export class Materials {
   readonly jets = new THREE.MeshStandardMaterial({ color: 0xe6f2ff, transparent: true, opacity: 0.55, roughness: 0.05, depthWrite: false });
 
   constructor() {
+    if (realism) {
+      this.buildingDetails.onBeforeCompile = (shader) => evenShade(shader, 0.6);
+      this.buildingDetails.customProgramCacheKey = () => 'building-details-even';
+    }
     const atlas = makeFacadeAtlas();
     const detail = makeFacadeDetail();
     this.walls = new THREE.MeshStandardMaterial({ vertexColors: true, map: atlas.map, roughnessMap: atlas.roughness, roughness: 1, metalness: 0.05, bumpMap: detail, bumpScale: 0.22 });

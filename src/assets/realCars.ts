@@ -12,7 +12,7 @@ const GROUND = -0.71;
 const uniforms: Record<string, THREE.IUniform> = { uMask: { value: null }, uCabin: { value: [] }, uPlace: { value: [] }, uSpan: { value: [] } };
 export const realCars: { cars?: Record<string, CarAsset> } = {};
 
-/** Baked cars of the older kind (sports cars): plain vertex colours in the new shader. */
+/** Baked cars of the older kind (used if the new ones fail to load): plain vertex colours in the new shader. */
 export function plainInfo(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const n = g.attributes.position.count, info = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) info[i * 3] = 4;
@@ -23,7 +23,7 @@ export function plainInfo(g: THREE.BufferGeometry): THREE.BufferGeometry {
 /** The same car with police markings. */
 export function withLivery(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const out = g.clone(), a = out.attributes.info;
-  for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) + 8);
+  for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) + 16);
   return out;
 }
 
@@ -66,14 +66,15 @@ export function setRealCars(buf: ArrayBuffer, sheet: ImageBitmap) {
       halfLength: m.halfLength, halfWidth: m.halfWidth,
     };
   // Mask sheets, one layer per type.
-  const N = meta.layers.length, W = sheet.width, H = sheet.height / N;
+  // Half size on phones, to save memory.
+  const N = meta.layers.length, k = matchMedia('(pointer: coarse)').matches ? 2 : 1, W = sheet.width / k, H = sheet.height / N / k;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const ctx = c.getContext('2d', { willReadFrequently: true })!, px = new Uint8Array(W * H * 4 * N);
   for (let i = 0; i < N; i++) {
     ctx.clearRect(0, 0, W, H);
-    ctx.drawImage(sheet, 0, -i * H);
+    ctx.drawImage(sheet, 0, i * H * k, W * k, H * k, 0, 0, W, H);
     px.set(ctx.getImageData(0, 0, W, H).data, i * W * H * 4);
   }
   sheet.close();
@@ -120,7 +121,7 @@ export function realCarMaterial(mat: THREE.MeshStandardMaterial, lamps?: 'off' |
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
         precision highp sampler2DArray;
-        uniform sampler2DArray uMask; uniform vec4 uCabin[6], uPlace[6], uSpan[6];
+        uniform sampler2DArray uMask; uniform vec4 uCabin[9], uPlace[9], uSpan[9];
         varying float vRough; varying vec3 vPlace, vRay, vRestN; varying vec2 vSheet; varying vec3 vInfo; varying float vPaint;
         float cRough, cMetal, cCoat, cHeight; vec3 cGlow;
         float boxHit(vec3 o, vec3 d, vec3 c, vec3 h, out vec3 n) {
@@ -160,7 +161,7 @@ export function realCarMaterial(mat: THREE.MeshStandardMaterial, lamps?: 'off' |
           int i = (4 - int(p.y)) * 3 + int(p.x); return float((m >> (14 - i)) & 1);
         }`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        int part = int(vInfo.x + 0.5), layer = int(vInfo.y + 0.5); bool police = layer > 7; if (police) layer -= 8;
+        int part = int(vInfo.x + 0.5), layer = int(vInfo.y + 0.5); bool police = layer > 15; if (police) layer -= 16;
         cRough = vRough; cMetal = vInfo.z; cCoat = max(vPaint, step(vRough, 0.16)); cHeight = 0.0; cGlow = vec3(0.0);
         #ifdef LAMPS_ONLY
           if (part > 3) discard;
@@ -244,7 +245,7 @@ export function realCarMaterial(mat: THREE.MeshStandardMaterial, lamps?: 'off' |
         #endif`);
   };
   mat.defines = { ...mat.defines, ...(lamps ? { LAMPS_ONLY: '' } : {}), ...(lamps === 'brake' ? { BRAKE: '' } : {}) };
-  mat.customProgramCacheKey = () => `real-cars-v1${lamps ?? ''}`;
+  mat.customProgramCacheKey = () => `real-cars-v2${lamps ?? ''}`;
   mat.needsUpdate = true;
   return mat;
 }

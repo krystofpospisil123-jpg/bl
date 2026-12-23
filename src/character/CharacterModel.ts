@@ -2,7 +2,7 @@
 // (see HumanRig) with walk/run/idle/jump/aim animations. Origin at the feet, facing +Z.
 import * as THREE from 'three';
 import type { GlassKind } from '../game/BarMenu.ts';
-import { HumanCrowd, DEFAULT_OUTFIT, restPose, walkPose, airPose, aimArms, dancePose, type Outfit, type Pose } from './HumanRig.ts';
+import { HumanCrowd, DEFAULT_OUTFIT, restPose, walkPose, stepLength, airPose, aimArms, dancePose, type Outfit, type Pose } from './HumanRig.ts';
 
 export type { Outfit } from './HumanRig.ts';
 export { DEFAULT_OUTFIT } from './HumanRig.ts';
@@ -11,6 +11,7 @@ export class CharacterModel {
   readonly root = new THREE.Group();
   private crowd: HumanCrowd;
   private phase = 0;
+  private pace = 0;
   private time = Math.random() * 100;
   private pose: Pose = restPose();
   /** Holding the pistol out in front (both arms raised). */
@@ -137,9 +138,9 @@ export class CharacterModel {
     else if (this.airTime > 0.12) airPose(p);
     else {
       // Stride length grows with speed, so the feet do not slide.
-      const stride = speed > 4 ? 1.55 : 1.1;
-      this.phase += (speed / stride) * dt * Math.PI;
-      walkPose(p, this.phase, speed, this.time);
+      this.pace += (speed - this.pace) * Math.min(1, dt * 9); // starts and stops take a moment
+      this.phase += (speed / stepLength(this.pace)) * dt * Math.PI;
+      walkPose(p, this.phase, this.pace, this.time);
     }
     this.gun.visible = this.aiming;
     if (this.aiming) aimArms(p);

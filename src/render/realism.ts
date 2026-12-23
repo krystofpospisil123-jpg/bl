@@ -246,10 +246,23 @@ export const GradeShader = {
       c = pow(max(c, 0.0), vec3(1.22));
       c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.28);
-      c *= mix(vec3(0.985, 1.0, 1.02), vec3(1.02, 1.0, 0.975), smoothstep(0.15, 0.8, l));
+      // Lively colours: pale ones gain most, strong ones stay as they are.
+      float s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+      c = max(mix(vec3(l), c, 1.30 + 0.34 * (1.0 - smoothstep(0.1, 0.7, s))), 0.0);
+      c *= mix(vec3(1.0, 1.0, 1.0), vec3(1.025, 1.0, 0.965), smoothstep(0.15, 0.8, l));
       vec2 q = vUv - 0.5;
       c *= 1.0 - dot(q, q) * 0.3;
       gl_FragColor = vec4(c, 1.0);
     }`,
 };
+
+/** The sky fills the shade with strong blue; the eye sees it nearly neutral. `k` 0..1 = how much is evened out. */
+export function evenShade(shader: { fragmentShader: string }, k = 0.75) {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    {
+    vec3 blueShade = reflectedLight.indirectDiffuse;
+    vec3 even = diffuseColor.rgb * dot(blueShade, vec3(0.3, 0.55, 0.15)) / max(dot(diffuseColor.rgb, vec3(0.3, 0.55, 0.15)), 1e-3);
+    outgoingLight += (even * vec3(1.0, 1.0, 1.04) - blueShade) * ${k.toFixed(2)};
+    }
+    #include <opaque_fragment>`);
+}

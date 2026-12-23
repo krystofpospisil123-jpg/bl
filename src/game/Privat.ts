@@ -7,7 +7,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { PhysicsWorld } from '../physics/PhysicsWorld.ts';
-import { HumanCrowd, DEFAULT_OUTFIT, dancePose, sitPose, walkPose, restPose, type Outfit } from '../character/HumanRig.ts';
+import { HumanCrowd, DEFAULT_OUTFIT, dancePose, sitPose, walkPose, stepLength, restPose, type Outfit } from '../character/HumanRig.ts';
 import { formatKc } from '../combat/Arsenal.ts';
 
 /** The room stands 40 m south of the club hall (both high above the town). */
@@ -288,8 +288,8 @@ export class Privat {
         g = { x: lerp(0.2, 0.35, k), y: 0, z: lerp(RD / 2 - 0.8, edge + 1.1, k), yaw: Math.PI };
         p = { x: lerp(-0.2, -0.35, k), y: 0, z: lerp(RD / 2 - 0.3, edge + 0.35, k * 1.05), yaw: Math.PI };
         const v = (RD / 2 - edge) / T_ENTER;
-        this.walkPhase[0] += dt * v * 5.2;
-        this.walkPhase[1] += dt * v * 5.2;
+        this.walkPhase[0] += (dt * v * Math.PI) / stepLength(v);
+        this.walkPhase[1] += (dt * v * Math.PI) / stepLength(v);
         walkPose(this.pose, this.walkPhase[0], k < 1 ? v : 0, time);
         this.pose.rSh = [-0.5, 0, -0.25]; // hand back, holding his
         this.pose.rEl = -0.2;
