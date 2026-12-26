@@ -485,6 +485,7 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
         // Recessed windows: look through the wall plane to glass ~16 cm behind it. Where the
         // ray meets wall instead, show the reveal (the opening's side), darker.
         float reveal = 0.0;
+        #ifndef TONE_MAPPING // (not in the low preset)
         if (glassMask > 0.5) {
           vec3 Vw = normalize(cameraPosition - vWPos);
           vec3 Nw = normalize(vWNormal);
@@ -496,6 +497,7 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
           if (g2 > 0.5) atlasUv = a2;
           else { atlasUv = a2; reveal = 1.0; glassMask = 0.0; }
         }
+        #endif
         vec4 sampledDiffuseColor = textureGrad(map, atlasUv, ${grad});
         // Each window looks a little different: curtains, darker rooms, brighter reflections.
         float wh = facadeHash(floor(vFacadeUv) + vec2(vFacade.x * 13.0, 3.0));
@@ -508,7 +510,8 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
         grime *= 1.0 - 0.13 * det.g - 0.06 * (det.b - 0.5);
         sampledDiffuseColor.rgb *= mix(grime, 1.0, glassMask);
         diffuseColor *= sampledDiffuseColor;
-        float facadeTint = textureGrad(roughnessMap, atlasUv, ${grad}).b;
+        vec4 aux = textureGrad(roughnessMap, atlasUv, ${grad});
+        float facadeTint = aux.b;
         // Insulated panel / sorela blocks: colour bands chosen per building.
         vec3 accent = ACCENTS[int(vBInfo.x * ${accents.length}.0) % ${accents.length}];
         float accentMask = 0.0;
@@ -525,7 +528,7 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
       .replace('#include <color_fragment>', 'diffuseColor.rgb *= mix(vec3(1.0), mix(vColor.rgb, accent * 1.05, accentMask * 0.85), facadeTint);')
       .replace(
         '#include <roughnessmap_fragment>',
-        `float roughnessFactor = roughness;\nroughnessFactor *= textureGrad(roughnessMap, atlasUv, ${grad}).g;`,
+        `float roughnessFactor = roughness;\nroughnessFactor *= aux.g;`,
       )
       // Night: about half the windows are lit (warm or cool light), some shop fronts too.
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
@@ -536,7 +539,7 @@ export function applyFacadeAtlas(mat: THREE.MeshStandardMaterial) {
           totalEmissiveRadiance += lamp * (0.6 + 0.8 * wh) * glassMask * on * uNight * 1.4;
         }`)
       // Plaster bump only on the wall, not on glass.
-      .replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replace('dHdxy_fwd()', 'dHdxy_fwd() * (1.0 - glassMask) * (1.0 - reveal)'));
+      .replace('#include <normal_fragment_maps>', `#ifndef TONE_MAPPING\n${THREE.ShaderChunk.normal_fragment_maps.replace('dHdxy_fwd()', 'dHdxy_fwd() * (1.0 - glassMask) * (1.0 - reveal)')}\n#endif`);
   };
-  mat.customProgramCacheKey = () => 'facade-atlas-v7';
+  mat.customProgramCacheKey = () => 'facade-atlas-v8';
 }

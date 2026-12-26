@@ -182,6 +182,9 @@ export class StartMenu {
       const q = (v: Quality, n: string) => `<button data-q="${v}" class="${settings.quality === v ? 'on' : ''}">${n}</button>`;
       this.body.innerHTML = `
         <h3>Grafika</h3><div class="row">${q('low', 'Nízká')}${q('medium', 'Střední')}${q('high', 'Vysoká')}</div>
+        <p class="text">${this.game.graphics.software
+          ? '<b>Pozor: prohlížeč nepoužívá grafickou kartu, proto se hra seká.</b> V nastavení prohlížeče najdi „hardwarová akcelerace“ (v Chromu a Edge je v části Systém), zapni ji a prohlížeč restartuj.'
+          : `Hru kreslí: ${this.game.graphics.name.replace(/[<>&]/g, '')}. Rozlišení se samo přizpůsobuje, aby hra běžela plynule.`}</p>
         <h3>Zvuk</h3><div class="row"><button data-sound class="${settings.muted ? '' : 'on'}">${settings.muted ? 'Vypnutý' : 'Zapnutý'}</button></div>
         <h3>Názvy obchodů</h3><div class="row"><button data-names class="${settings.realNames ? 'on' : ''}">${settings.realNames ? 'Skutečné' : 'Obecné'}</button></div>
         ${back}`;

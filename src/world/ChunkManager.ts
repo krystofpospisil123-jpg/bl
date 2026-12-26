@@ -27,6 +27,11 @@ const DESKTOP_LODS = [
   { maxDist: 650, stride: 5, tex: 256, trees: 1 },
   { maxDist: Infinity, stride: 5, tex: 128, trees: 1 },
 ];
+const LOW_LODS = [
+  { maxDist: 170, stride: 1, tex: 1024, trees: 0 },
+  { maxDist: 450, stride: 5, tex: 256, trees: 1 },
+  { maxDist: Infinity, stride: 5, tex: 128, trees: 1 },
+];
 const HYSTERESIS = 40;
 
 interface ChunkState {
@@ -103,6 +108,19 @@ export class ChunkManager {
       { maxDist: 500, stride: 5, tex: 128, trees: 1 },
       { maxDist: Infinity, stride: 5, tex: 64, trees: 1 },
     ];
+  }
+
+  /** Low preset: shorter view, smaller ground textures, shorter building steps. */
+  setLow(low: boolean) {
+    if (this.mobile) return;
+    this.viewDistance = low ? 1000 : 1500;
+    this.budgetMs = low ? 3 : 6;
+    const lods = low ? LOW_LODS : DESKTOP_LODS;
+    if (lods === this.lods) return;
+    this.lods = lods;
+    // Ground textures of another size are painted again.
+    for (const st of this.states.values()) if (st.lod >= 0 && st.texRequested !== lods[st.lod].tex) st.texRequested = 0;
+    if (this.field) this.field.mesh.visible = !low;
   }
   private states = new Map<string, ChunkState>();
   private terrainMaterials = new Map<string, THREE.MeshStandardMaterial>();
@@ -414,6 +432,7 @@ export class ChunkManager {
         this.terrainMaterials.set(`${st.cx},${st.cz}`, mat);
         st.terrain = new THREE.Mesh(geo, mat);
         st.terrain.receiveShadow = true;
+        st.terrain.renderOrder = 2; // after the houses, cars and people that hide it
         st.group.add(st.terrain);
       }
     }

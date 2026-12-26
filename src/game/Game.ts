@@ -17,6 +17,7 @@ import { overviewHole } from '../render/materials.ts';
 import { realism } from '../render/realism.ts';
 import { Pipeline, QUALITY_LABEL } from '../render/Pipeline.ts';
 import { settings, saveSettings } from '../config.ts';
+import { graphicsInfo, isLow } from '../render/cheapLights.ts';
 import { Environment, buildOverviewMesh } from '../render/Environment.ts';
 import { FlyCamera } from '../controls/FlyCamera.ts';
 import { ChaseCamera, CAR_STYLE, FOOT_STYLE } from '../controls/ChaseCamera.ts';
@@ -201,11 +202,20 @@ export class Game {
   private hud: Hud;
   private timer = new THREE.Timer();
   private autoQualityArmed = false;
+  /** The graphics card the browser draws with. */
+  readonly graphics: ReturnType<typeof graphicsInfo>;
   /** Shown by the HUD while mode === 'loading'. */
   loadingText = 'Načítám město a fyziku…';
 
   constructor(private canvas: HTMLCanvasElement, world: WorldData) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+    // Asking for shader errors makes the browser wait for every shader; only useful while developing.
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
+    this.graphics = graphicsInfo(this.renderer.getContext());
+    if (!settings.picked && settings.quality !== 'low') settings.quality = this.graphics.software ? 'low' : this.graphics.weak ? 'medium' : settings.quality;
+    // Low preset: slanted surfaces are read with fewer texture samples.
+    const sharpest = this.renderer.capabilities.getMaxAnisotropy();
+    this.renderer.capabilities.getMaxAnisotropy = () => (isLow() ? Math.min(2, sharpest) : sharpest);
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.heights = new HeightField(world.manifest);
@@ -216,7 +226,10 @@ export class Game {
     this.dayNight = new DayNight(this.env, this.scene);
     this.dayNight.onThunder = () => this.sound.thunder();
     this.scene.add(this.nightLights.group);
-    this.pipeline.onQualityChange = (q, auto) => this.say(auto ? `Kvalita grafiky snížena na: ${QUALITY_LABEL[q]}` : `Kvalita grafiky: ${QUALITY_LABEL[q]}`);
+    this.pipeline.onQualityChange = (q, auto) => {
+      this.applyLoad();
+      this.say(auto ? `Kvalita grafiky snížena na: ${QUALITY_LABEL[q]}` : `Kvalita grafiky: ${QUALITY_LABEL[q]}`);
+    };
     this.chunks = new ChunkManager(world, this.heights, mats);
     this.chunks.uploadTexture = (t) => this.renderer.initTexture(t);
     const mobile = isTouchDevice();
@@ -226,8 +239,8 @@ export class Game {
         atm: () => !!this.activities?.nearAtm() && !this.insideStore, rob: () => this.robberyAt !== null && !this.robbery, privatScene: () => !!this.privat?.cinematic, dealerAction: () => this.dealerAction, clubAction: () => this.clubAction, bowlingAction: () => this.bowlingAction, canEnterCar: () => this.canEnterCar || !!this.nearLeftCar, canSteal: () => this.canSteal, armed: () => this.weapon.equipped, nearBin: () => !!this.nearBin && !this.nearEntrance, nearEntrance: () => !!this.nearEntrance,
       });
     }
+    this.applyLoad();
     this.scene.add(this.chunks.root);
-    overviewHole.value = this.chunks.viewDistance - 350;
     this.phone = this.createPhone();
     this.mouse = new MouseLook(canvas);
     this.fly = new FlyCamera(this.camera, this.input, this.mouse, canvas, (x, z) => this.heights.sample(x, z));
@@ -309,7 +322,9 @@ export class Game {
     });
     world.loadOverview().then((o) => {
       this.heights.setOverview(o);
-      this.scene.add(buildOverviewMesh(world.manifest, o, mats.overview));
+      const far = buildOverviewMesh(world.manifest, o, mats.overview);
+      far.renderOrder = 5; // behind the town
+      this.scene.add(far);
       const g = this.heights.sample(SPAWN.x, SPAWN.z);
       this.camera.position.set(SPAWN.x - 12 * Math.sin(SPAWN.yaw), g + 5, SPAWN.z - 12 * Math.cos(SPAWN.yaw));
       this.camera.lookAt(SPAWN.x, g + 1, SPAWN.z);
@@ -318,10 +333,7 @@ export class Game {
       this.physics = p;
       this.traffic = new Traffic(new Graph(graphs.drive, true), p, this.heights);
       this.pedestrians = new Pedestrians(new Graph(graphs.walk, false), this.heights);
-      if (this.touch) {
-        this.traffic.maxCars = 12;
-        this.pedestrians.maxPeds = 12;
-      }
+      this.applyLoad();
       this.police = new Police(new Graph(graphs.drive, true), p, this.heights);
       // Crimes raise the wanted level; police catching you ends the chase.
       this.pedestrians.onHit = () => {
@@ -1397,7 +1409,18 @@ export class Game {
 
   private cycleQuality() {
     this.pipeline.cycle();
-    this.pipeline.resetAuto(false);
+    this.pipeline.resetAuto(true);
+  }
+
+  /** How much of the town is simulated and drawn, by the quality preset. */
+  private applyLoad() {
+    const low = this.pipeline.quality === 'low';
+    this.chunks?.setLow(low);
+    this.nightLights.setLow(low);
+    if (this.chunks) overviewHole.value = this.chunks.viewDistance - 350;
+    const few = low || !!this.touch;
+    if (this.traffic) this.traffic.maxCars = few ? 12 : 26;
+    if (this.pedestrians) this.pedestrians.maxPeds = few ? 12 : 24;
   }
 
   private toggleNames() {
@@ -1617,7 +1640,8 @@ export class Game {
   private frame() {
     setPeopleEye(this.camera.position);
     this.timer.update();
-    const realDt = Math.min(this.timer.getDelta(), 0.1);
+    const frameTime = Math.min(this.timer.getDelta(), 1);
+    const realDt = Math.min(frameTime, 0.1);
     if (this.timeScale < 1 && performance.now() > this.slowUntil) this.timeScale = Math.min(1, this.timeScale + realDt * 2.5);
     const dt = realDt * this.timeScale;
     /** Game time: stands still in the pause menu. */
@@ -1678,14 +1702,14 @@ export class Game {
       this.autoQualityArmed = true;
       this.pipeline.resetAuto(true);
     }
-    this.pipeline.render(dt, realDt);
+    this.pipeline.render(dt, frameTime);
     this.menu?.update();
     this.phone.update();
     this.homeGarage.update(timeUniform.value);
     this.mp.update(dt, this.netState());
     if ((this.mode === 'foot' || this.mode === 'car') && (this.saveClock += gameDt) > 20) void this.saveGame();
     if (!this.paused) this.effects.update(dt, this.renderer.getDrawingBufferSize(this.tmpSize).y);
-    this.hud.update(realDt);
+    this.hud.update(frameTime);
     this.hurtFlash = Math.max(0, this.hurtFlash - dt * 1.4);
     // Slow recovery when nobody has hurt the player for a while.
     if (!this.paused && this.health > 0 && this.health < 100 && performance.now() - this.lastHurt > 8000) this.health = Math.min(100, this.health + dt * 2);

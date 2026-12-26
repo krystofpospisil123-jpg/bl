@@ -2,21 +2,33 @@
 // bitumen or gravel flat roofs, calmer plaster with rain streaks, and windows that mirror the
 // sky. Everything is computed in the shaders, so the buildings cost no extra geometry.
 import * as THREE from 'three';
-import { evenShade } from './realism.ts';
+import { evenShade, seeded } from './realism.ts';
 
 /** Roof overhang over a wall (m) for a house of the given width. */
 export const overhang = (width: number) => (width > 5 ? 0.42 : 0.2);
 
 const NOISE = /* glsl */ `
   float bh(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-  float bn(vec2 x) { vec2 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(bh(i), bh(i + vec2(1, 0)), f.x), mix(bh(i + vec2(0, 1)), bh(i + vec2(1, 1)), f.x), f.y); }
+  uniform sampler2D uNoise; // one random value per texel: smooth noise for a single texture read
+  float bn(vec2 x) { vec2 i = floor(x), f = x - i; return textureLod(uNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, 0.0).r; }
   vec3 tilt(vec3 n, vec3 view, float h, float most) { // normal from a height in metres
     vec3 sx = dFdx(-view), sy = dFdy(-view), r1 = cross(sy, n), r2 = cross(n, sx); float dt = dot(sx, r1);
     return normalize(max(abs(dt), 1e-10) * n - sign(dt) * (clamp(dFdx(h), -most, most) * r1 + clamp(dFdy(h), -most, most) * r2));
   }`;
 
+let noiseTex: THREE.DataTexture | undefined;
+function noise() {
+  if (noiseTex) return noiseTex;
+  const rnd = seeded(5), px = new Uint8Array(256 * 256).map(() => rnd() * 256);
+  noiseTex = new THREE.DataTexture(px, 256, 256, THREE.RedFormat);
+  noiseTex.wrapS = noiseTex.wrapT = THREE.RepeatWrapping;
+  noiseTex.magFilter = noiseTex.minFilter = THREE.LinearFilter;
+  noiseTex.needsUpdate = true;
+  return noiseTex;
+}
+
 function world(shader: THREE.WebGLProgramParametersWithUniforms) {
+  shader.uniforms.uNoise = { value: noise() };
   shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoofP; varying vec2 vRoofUv;')
     .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvRoofP = (modelMatrix * vec4(transformed, 1.0)).xyz; vRoofUv = uv;');
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRoofP; varying vec2 vRoofUv;\nfloat rH, rRough;\n${NOISE}`)
@@ -61,7 +73,7 @@ export function pitchedRoof(): THREE.MeshStandardMaterial {
       diffuseColor.rgb = gl_FrontFacing ? col : vec3(0.16, 0.10, 0.06);`);
     evenShade(sh, 0.6);
   };
-  m.customProgramCacheKey = () => 'real-pitched-v3';
+  m.customProgramCacheKey = () => 'real-pitched-v4';
   return m;
 }
 
@@ -84,7 +96,7 @@ export function flatRoof(): THREE.MeshStandardMaterial {
       diffuseColor.rgb = col;`);
     evenShade(sh, 0.6);
   };
-  m.customProgramCacheKey = () => 'real-flat-v2';
+  m.customProgramCacheKey = () => 'real-flat-v3';
   return m;
 }
 
@@ -94,6 +106,7 @@ export function realFacade(mat: THREE.MeshStandardMaterial) {
   mat.bumpScale = 0.05;
   mat.onBeforeCompile = (sh, renderer) => {
     old.call(mat, sh, renderer);
+    sh.uniforms.uNoise = { value: noise() };
     sh.fragmentShader = sh.fragmentShader
       // The glass mask of the photo tiles is speckled: read it a little blurred.
       .replace(/1\.0 - smoothstep\(0\.08, 0\.2, textureGrad\(roughnessMap, (atlasUv|a2), [^;]*?\)\.g\)/g, '1.0 - smoothstep(0.16, 0.42, textureLod(roughnessMap, $1, glassLod).g)')
@@ -104,7 +117,8 @@ export function realFacade(mat: THREE.MeshStandardMaterial) {
         vec3 wallC = vColor.rgb; { float l = dot(wallC, vec3(0.3, 0.59, 0.11)); wallC = max(mix(vec3(l), wallC, 1.45), 0.0) * vec3(0.95, 0.925, 0.885); }
         accent = mix(vec3(dot(accent, vec3(0.3, 0.59, 0.11))), accent, 1.0) * 0.92;
         diffuseColor.rgb *= mix(vec3(1.0), mix(wallC`)
-      .replace('float facadeTint =', `
+      .replace('vec4 aux =', `
+        #ifndef TONE_MAPPING // (not in the low preset)
         {
           vec2 wp = vec2(vWPos.x * abs(vWNormal.z) + vWPos.z * abs(vWNormal.x), vWPos.y); float up = vFacadeUv.y * vBInfo.z;
           float big = bn(wp * vec2(0.23, 0.31) + vBInfo.x * 40.0), blot = bn(wp * vec2(0.9, 1.3)), grain = bn(wp * 45.0);
@@ -116,19 +130,26 @@ export function realFacade(mat: THREE.MeshStandardMaterial) {
           float dirt = (0.90 + 0.16 * big) * (0.96 + 0.07 * blot) * (1.0 - 0.14 * run) * (1.0 - 0.13 * under * bn(vec2(wp.x * 7.0, wp.y * 0.4))) * (1.0 - 0.26 * splash) * mix(1.0, 0.93 + 0.14 * grain, near);
           diffuseColor.rgb *= mix(mix(vec3(0.93, 0.89, 0.80), vec3(1.0), clamp(dirt * 1.6 - 0.6, 0.0, 1.0)) * dirt, vec3(1.0), glassMask);
         }
-        float facadeTint =`)
+        #endif
+        vec4 aux =`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (glassMask > 0.5) { // panes mirror the sky, the roofs opposite and the street
           vec3 V = normalize(vWPos - cameraPosition), N = normalize(vWNormal); vec2 pane = floor(vFacadeUv * vec2(2.0, 2.0));
+          #ifndef TONE_MAPPING
           N = normalize(N + (vec3(facadeHash(pane), facadeHash(pane + 5.0), facadeHash(pane + 9.0)) - 0.5) * 0.05 + 0.012 * vec3(bn(vWPos.xy * 2.1), bn(vWPos.zy * 1.7), bn(vWPos.xz * 2.0)));
+          #endif
           vec3 R = reflect(V, N); float az = atan(R.z, R.x), sky = max(max(fogColor.r, fogColor.g), fogColor.b);
+          #ifdef TONE_MAPPING
+            float edge = 0.16; vec3 up3 = mix(fogColor * 1.05, vec3(0.20, 0.36, 0.62) * sky, smoothstep(0.05, 0.7, R.y)), low = vec3(0.13) * sky;
+          #else
           float edge = 0.10 + 0.13 * bn(vec2(az * 7.0, 2.0)) + 0.05 * step(0.5, bn(vec2(az * 23.0, 7.0)));
           vec3 up3 = mix(fogColor * 1.05, vec3(0.20, 0.36, 0.62) * sky, smoothstep(0.05, 0.7, R.y)); up3 = mix(up3, vec3(sky) * 1.05, 0.5 * smoothstep(0.5, 0.75, bn(R.xz / max(R.y, 0.15) * 1.6)));
           vec3 low = mix(vec3(0.10, 0.11, 0.09), vec3(0.17, 0.15, 0.13), bn(vec2(az * 11.0, 1.0))) * sky;
+          #endif
           float fr = 0.22 + 0.78 * pow(1.0 - abs(dot(V, N)), 5.0);
           totalEmissiveRadiance += mix(low, up3, smoothstep(edge - 0.01, edge + 0.01, R.y)) * fr * (1.0 - 0.6 * uNight);
         }`);
     evenShade(sh, 0.6);
   };
-  mat.customProgramCacheKey = () => 'real-facade-v4';
+  mat.customProgramCacheKey = () => 'real-facade-v6';
 }

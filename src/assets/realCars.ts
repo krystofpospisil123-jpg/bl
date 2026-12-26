@@ -2,6 +2,7 @@
 // mask sheet per car type (windows, trim, lamps, panel gaps) and draws the lacquer, lamps, number
 // plates and the view through the windows: seats, dashboard and the street behind the car.
 import * as THREE from 'three';
+import { isLow } from '../render/cheapLights.ts';
 import type { CarAsset } from './models.ts';
 
 type R2 = [number, number];
@@ -66,8 +67,8 @@ export function setRealCars(buf: ArrayBuffer, sheet: ImageBitmap) {
       halfLength: m.halfLength, halfWidth: m.halfWidth,
     };
   // Mask sheets, one layer per type.
-  // Half size on phones, to save memory.
-  const N = meta.layers.length, k = matchMedia('(pointer: coarse)').matches ? 2 : 1, W = sheet.width / k, H = sheet.height / N / k;
+  // Half size on phones and in the low preset, to save memory.
+  const N = meta.layers.length, k = matchMedia('(pointer: coarse)').matches || isLow() ? 2 : 1, W = sheet.width / k, H = sheet.height / N / k;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -221,7 +222,7 @@ export function realCarMaterial(mat: THREE.MeshStandardMaterial, lamps?: 'off' |
           float glass = smoothstep(0.4, 0.6, m.r);
           if (glass > 0.0) {
             float day = dot(fogColor, vec3(0.33));
-            vec3 seen = cabin(vPlace, normalize(vRay), cab, span, mix(vec3(day), fogColor, 0.35)) * vec3(0.60, 0.66, 0.64);
+            vec3 street = mix(vec3(day), fogColor, 0.35), seen = (dot(vViewPosition, vViewPosition) < 1600.0 ? cabin(vPlace, normalize(vRay), cab, span, street) : street * 0.12) * vec3(0.60, 0.66, 0.64);
             float rear = smoothstep(cab.z - 0.05, cab.z - 0.12, vPlace.z); seen *= 1.0 - 0.45 * rear;
             if (part == 2) seen *= 1.0 - 0.25 * step(0.8, fract(vPlace.y * 26.0)); // heating wires
             col = mix(col, vec3(0.004), glass); cGlow = mix(cGlow, seen, glass); cRough = mix(cRough, 0.05, glass); cMetal *= 1.0 - glass; cCoat = mix(cCoat, 1.0, glass); cHeight *= 1.0 - glass;
@@ -245,7 +246,7 @@ export function realCarMaterial(mat: THREE.MeshStandardMaterial, lamps?: 'off' |
         #endif`);
   };
   mat.defines = { ...mat.defines, ...(lamps ? { LAMPS_ONLY: '' } : {}), ...(lamps === 'brake' ? { BRAKE: '' } : {}) };
-  mat.customProgramCacheKey = () => `real-cars-v2${lamps ?? ''}`;
+  mat.customProgramCacheKey = () => `real-cars-v3${lamps ?? ''}`;
   mat.needsUpdate = true;
   return mat;
 }

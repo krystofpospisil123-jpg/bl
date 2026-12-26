@@ -7,6 +7,8 @@ export interface Settings {
   quality: Quality;
   /** Game sound off. */
   muted: boolean;
+  /** The player picked the quality (otherwise it is chosen by the graphics card). */
+  picked?: boolean;
 }
 
 const KEY = 'blansko-settings-v1';

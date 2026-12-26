@@ -1,8 +1,8 @@
 // Rendering pipeline with quality presets:
-//  low    – no shadows, no post-processing, 1x resolution
+//  low    – no shadows, no post-processing, smaller picture, shorter view
 //  medium – shadows, bloom, SMAA
 //  high   – larger shadow map, ambient occlusion (GTAO), bloom, SMAA
-// Starts at the saved preset and steps down automatically when the frame rate is too low.
+// The resolution follows the frame rate; when that is not enough, the preset steps down by itself.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -16,6 +16,7 @@ import type { Environment } from './Environment.ts';
 import { settings, saveSettings, type Quality } from '../config.ts';
 
 export const QUALITY_LABEL: Record<Quality, string> = { low: 'nízká', medium: 'střední', high: 'vysoká' };
+const SCALES = [1, 0.85, 0.72, 0.6, 0.5];
 const ORDER: Quality[] = ['low', 'medium', 'high'];
 
 export class Pipeline {
@@ -23,8 +24,17 @@ export class Pipeline {
   private composer?: EffectComposer;
   private gtao?: GTAOPass;
   private bloom?: UnrealBloomPass;
-  private fpsSamples: number[] = [];
-  private autoAdjusted = true; // enabled by the game once the world has loaded
+  /** Share of the full resolution drawn now (one of SCALES). */
+  scale = 1;
+  private samples: number[] = [];
+  private span = 0;
+  private settle = 0;
+  private good = 0;
+  private patience = 0;
+  private retry = 6;
+  private ceiling = 0;
+  private before = 0;
+  private watching = false; // enabled by the game once the world has loaded
   onQualityChange?: (q: Quality, auto: boolean) => void;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: THREE.PerspectiveCamera, private env: Environment) {
@@ -40,7 +50,10 @@ export class Pipeline {
     this.quality = q;
     settings.quality = q;
     // An automatic step-down lasts for this visit only: one slow start must not lower it for good.
-    if (!auto) saveSettings();
+    if (!auto) {
+      settings.picked = true;
+      saveSettings();
+    }
     this.apply();
     this.onQualityChange?.(q, auto);
   }
@@ -48,8 +61,8 @@ export class Pipeline {
   private apply() {
     const r = this.renderer;
     const q = this.quality;
-    const dpr = window.devicePixelRatio || 1;
-    r.setPixelRatio(q === 'low' ? 1 : Math.min(dpr, q === 'high' ? 1.5 : 1.25));
+    this.scale = 1;
+    r.setPixelRatio(this.ratio());
     r.toneMapping = realism ? THREE.AgXToneMapping : THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = realism ? 1.08 : 0.85;
     const shadows = q !== 'low';
@@ -89,6 +102,13 @@ export class Pipeline {
     this.resize();
   }
 
+  private ratio() {
+    const c = this.renderer.domElement, dpr = window.devicePixelRatio || 1;
+    // The low preset never draws more than about 1600 x 900 points.
+    const full = this.quality === 'low' ? Math.min(1, Math.sqrt(1.45e6 / Math.max(1, c.clientWidth * c.clientHeight))) : Math.min(dpr, this.quality === 'high' ? 1.5 : 1.25);
+    return full * this.scale;
+  }
+
   /** Lights glow more at night. */
   setNight(n: number) {
     if (this.bloom) this.bloom.strength = 0.15 + 0.55 * n;
@@ -96,6 +116,7 @@ export class Pipeline {
 
   resize() {
     const r = this.renderer;
+    r.setPixelRatio(this.ratio());
     const w = r.domElement.clientWidth, h = r.domElement.clientHeight;
     r.setSize(w, h, false);
     this.composer?.setPixelRatio(r.getPixelRatio());
@@ -112,21 +133,69 @@ export class Pipeline {
     this.watchFps(realDt);
   }
 
-  /** Steps the quality down once if the first seconds after loading run too slowly. */
+  /**
+   * Keeps the game fluent: when frames take too long the picture is drawn in a lower resolution
+   * (sharp again when there is time to spare), and if that is not enough, the quality steps down.
+   */
   private watchFps(dt: number) {
-    if (this.autoAdjusted || dt <= 0) return;
-    this.fpsSamples.push(1 / dt);
-    if (this.fpsSamples.length < 240) return;
-    const avg = this.fpsSamples.reduce((a, b) => a + b, 0) / this.fpsSamples.length;
-    this.fpsSamples = [];
-    const idx = ORDER.indexOf(this.quality);
-    if (avg < 32 && idx > 0) this.set(ORDER[idx - 1], true);
-    else this.autoAdjusted = true; // fast enough: stop watching
+    if (!this.watching || dt <= 0) return;
+    this.samples.push(dt);
+    this.span += dt;
+    if (this.span < 1.2 || this.samples.length < 5) return;
+    // The median: a single hitch while the town loads says nothing about the graphics card.
+    const fps = 1 / this.samples.sort((a, b) => a - b)[this.samples.length >> 1];
+    this.samples = [];
+    this.span = 0;
+    if (this.settle > 0) {
+      this.settle--; // the first moments after a change are not typical
+      return;
+    }
+    const at = SCALES.indexOf(this.scale), low = this.quality === 'low';
+    if (this.before && fps < this.before * 1.05 && fps < 48) {
+      // Fewer pixels did not help, so the processor is what is slow: keep the sharper picture for a while.
+      this.before = 0;
+      this.patience = 40;
+      this.good = 0;
+      if (!low) this.stepDown();
+      else this.setScale(SCALES[Math.max(0, at - 1)]);
+      return;
+    }
+    this.before = 0;
+    if (this.patience > 0) this.patience--;
+    if (fps < 48) {
+      this.good = 0;
+      const last = low ? SCALES.length - 1 : 2;
+      if (at < last && this.patience <= 0) {
+        // Very slow: go two steps at once.
+        this.setScale(SCALES[Math.min(last, at + (fps < 18 ? 3 : fps < 32 ? 2 : 1))]);
+        this.before = fps;
+        this.ceiling = at + 1;
+        this.retry = Math.min(60, this.retry * 2);
+      } else if (at >= last && !low && fps < 40) this.stepDown();
+    } else if (fps > 57 && at > 0 && ++this.good > (at > this.ceiling ? 4 : this.retry)) {
+      this.good = 0;
+      this.setScale(SCALES[at - 1]);
+    }
   }
 
-  /** Allows the automatic step-down to run again (e.g. after the player picks a preset). */
+  private stepDown() {
+    this.set(ORDER[ORDER.indexOf(this.quality) - 1], true);
+    this.patience = this.ceiling = 0;
+    this.settle = 2;
+  }
+
+  private setScale(scale: number) {
+    this.scale = scale;
+    this.settle = 1;
+    this.renderer.setPixelRatio(this.ratio());
+    this.resize();
+  }
+
+  /** Starts or stops watching the frame rate (it waits until the town has loaded). */
   resetAuto(enabled: boolean) {
-    this.autoAdjusted = !enabled;
-    this.fpsSamples = [];
+    this.watching = enabled;
+    this.samples = [];
+    this.span = this.before = this.good = this.patience = 0;
+    this.settle = 1;
   }
 }

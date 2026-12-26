@@ -89,8 +89,13 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
       .replace(
         '#include <map_fragment>',
         `#include <map_fragment>
+        // TONE_MAPPING is only set in the low preset (no post-processing): fewer texture reads there.
         float dNear = texture2D(detailMap, vWorldXZ / 3.0).r;
-        float dFar = texture2D(detailMap, vWorldXZ / 17.0).g;
+        #ifdef TONE_MAPPING
+          float dFar = 0.5;
+        #else
+          float dFar = texture2D(detailMap, vWorldXZ / 17.0).g;
+        #endif
         diffuseColor.rgb *= 0.78 + 0.22 * dNear + 0.18 * (dFar - 0.5);
         // Paving blocks on light grey surfaces (sidewalks, squares, parking): offset-bond
         // pattern with grout lines, faded out where it would alias.
@@ -109,11 +114,15 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
         // Worn asphalt: darker repair patches and thin cracks on dark grey surfaces.
         float asphalt = (1.0 - smoothstep(0.05, 0.1, lum)) * (1.0 - smoothstep(0.015, 0.03, sat))
           * step(base.g, base.b + 0.006); // asphalt is neutral to slightly blue; grass is greener
+        #ifdef TONE_MAPPING
+          float patches = 0.0;
+        #else
         float patchN = texture2D(detailMap, vWorldXZ / 41.0 + 0.37).b;
         float patches = smoothstep(0.62, 0.66, patchN);
         float crackN = texture2D(detailMap, vWorldXZ / 9.0 + 0.11).r;
         float cracks = (1.0 - smoothstep(0.0, 0.012 + fwidth(crackN), abs(crackN - 0.5))) * fade;
         diffuseColor.rgb *= 1.0 - asphalt * (0.18 * patches + 0.35 * cracks);
+        #endif
         // Rain: everything darker, asphalt a lot (puddles in the repair patches).
         diffuseColor.rgb *= 1.0 - uWet * (0.12 + 0.3 * asphalt + 0.15 * asphalt * patches);`,
       )
@@ -121,7 +130,7 @@ export function applyGroundDetail(mat: THREE.MeshStandardMaterial) {
         roughnessFactor = mix(roughnessFactor, 0.12 + 0.2 * (1.0 - patches), uWet * asphalt);`);
     if (realism) closeUpGround(shader);
   };
-  mat.customProgramCacheKey = () => (realism ? 'ground-detail-nova3' : 'ground-detail-v5');
+  mat.customProgramCacheKey = () => (realism ? 'ground-detail-nova4' : 'ground-detail-v6');
 }
 
 /** Close-up lawn and asphalt with relief, blended into the painted ground near the camera. */
@@ -131,16 +140,25 @@ function closeUpGround(shader: { fragmentShader: string }) {
     .replace('#include <roughnessmap_fragment>', `
       float green = smoothstep(0.004, 0.03, base.g - max(base.r, base.b * 1.25));
       vec2 gUv = vWorldXZ / 2.0, gUv2 = mat2(0.8, -0.6, 0.6, 0.8) * vWorldXZ / 3.1;
-      vec3 gTex = mix(texture2D(grassTile, gUv).rgb, texture2D(grassTile, gUv2).rgb, smoothstep(0.35, 0.65, dFar));
+      #ifdef TONE_MAPPING
+        // Only what the ground here is made of is read, and nothing where it would be too small to see.
+        vec3 gTex = vec3(0.092, 0.112, 0.034); float aTex = 0.34, seen = 1.0 - smoothstep(25.0, 60.0, length(vViewPosition));
+        vec2 gdx = dFdx(vWorldXZ), gdy = dFdy(vWorldXZ);
+        if (seen > 0.0 && green > 0.0) gTex = mix(gTex, textureGrad(grassTile, gUv, gdx * 0.5, gdy * 0.5).rgb, seen);
+        if (seen > 0.0 && asphalt > 0.0) aTex = mix(aTex, textureGrad(asphaltTile, vWorldXZ / 1.5, gdx / 1.5, gdy / 1.5).r, seen);
+      #else
+        vec3 gTex = mix(texture2D(grassTile, gUv).rgb, texture2D(grassTile, gUv2).rgb, smoothstep(0.35, 0.65, dFar));
+        float aTex = mix(texture2D(asphaltTile, vWorldXZ / 1.5).r, texture2D(asphaltTile, gUv2 * 1.9).r, 0.35);
+      #endif
       vec3 gAvg = vec3(0.092, 0.112, 0.034);
       // Painted colour keeps the large shapes, the tile brings the blades; greens are toned down.
       vec3 lawn = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 1.0) * vec3(1.06, 1.08, 0.72);
       diffuseColor.rgb = mix(diffuseColor.rgb, lawn * mix(vec3(1.0), gTex / gAvg, 0.8) * (1.0 - 0.12 * uWet), green);
-      float aTex = mix(texture2D(asphaltTile, vWorldXZ / 1.5).r, texture2D(asphaltTile, gUv2 * 1.9).r, 0.35);
       diffuseColor.rgb *= mix(1.0, 0.45 + 1.15 * aTex, asphalt);
       float relief = green * dot(gTex, vec3(0.3, 0.6, 0.1)) * 0.22 + asphalt * aTex * 0.006;
       #include <roughnessmap_fragment>`)
     .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      #ifndef TONE_MAPPING
       {
         vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition);
         vec3 r1 = cross(sy, normal), r2 = cross(normal, sx);
@@ -148,7 +166,8 @@ function closeUpGround(shader: { fragmentShader: string }) {
         vec3 grad = sign(det) * (dFdx(relief) * r1 + dFdy(relief) * r2);
         float near = 1.0 - smoothstep(12.0, 45.0, length(vViewPosition));
         normal = normalize(mix(normal, normalize(abs(det) * normal - grad), near));
-      }`);
+      }
+      #endif`);
   evenShade(shader);
 }
 

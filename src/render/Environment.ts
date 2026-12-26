@@ -47,6 +47,7 @@ export class Environment {
     u.cloudDensity.value = 0.45;
     this.sky.material.fog = false;
     this.sky.frustumCulled = false;
+    this.sky.renderOrder = 10; // last: only the pixels where the sky is really seen
     scene.add(this.sky);
 
     this.pmrem = new THREE.PMREMGenerator(renderer);

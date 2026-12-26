@@ -5,10 +5,12 @@
 //  • close-up grass and asphalt textures with relief on the ground, sharper road paint
 //  • clear-coated car paint, brighter sky light, neutral (AgX) tone mapping and a light grade
 import * as THREE from 'three';
+import { GRADE, gradeInMaterials } from './cheapLights.ts';
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
 const query = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
 export const realism = !query.has('stara');
+if (realism) gradeInMaterials();
 
 // The sun mirrored in lacquer is brighter than the picture buffer can hold; such a pixel turned
 // into "infinity" and the glow filter spread it over the screen as a black rectangle.
@@ -241,15 +243,9 @@ export const GradeShader = {
   vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; varying vec2 vUv;
+    ${GRADE}
     void main() {
-      vec3 c = texture2D(tDiffuse, vUv).rgb;
-      c = pow(max(c, 0.0), vec3(1.22));
-      c = mix(c, c * c * (3.0 - 2.0 * c), 0.5);
-      float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      // Lively colours: pale ones gain most, strong ones stay as they are.
-      float s = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
-      c = max(mix(vec3(l), c, 1.30 + 0.34 * (1.0 - smoothstep(0.1, 0.7, s))), 0.0);
-      c *= mix(vec3(1.0, 1.0, 1.0), vec3(1.025, 1.0, 0.965), smoothstep(0.15, 0.8, l));
+      vec3 c = grade(texture2D(tDiffuse, vUv).rgb);
       vec2 q = vUv - 0.5;
       c *= 1.0 - dot(q, q) * 0.3;
       gl_FragColor = vec4(c, 1.0);

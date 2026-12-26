@@ -164,7 +164,7 @@ export class Hud {
       return;
     }
     this.stats.innerHTML =
-      `<b>${this.fps.toFixed(0)} fps</b> · kvalita ${QUALITY_LABEL[g.pipeline.quality]} · ${info.calls} draw calls · ${(info.triangles / 1e6).toFixed(2)} M trojúhelníků<br>` +
+      `<b>${this.fps.toFixed(0)} fps</b> · kvalita ${QUALITY_LABEL[g.pipeline.quality]}${g.pipeline.scale < 1 ? ` (rozlišení ${Math.round(g.pipeline.scale * 100)} %)` : ''} · ${info.calls} draw calls · ${(info.triangles / 1e6).toFixed(2)} M trojúhelníků<br>` +
       `x ${p.x.toFixed(0)} z ${p.z.toFixed(0)} · ${p.y.toFixed(0)} m n. m.<br>` +
       `dlaždice ${s.loaded} (LOD ${s.lodCounts.join('/')})${s.queued ? ` · ve frontě ${s.queued}` : ''}` +
       (g.traffic ? ` · aut ${g.traffic.cars.length}, chodců ${g.pedestrians?.peds.length ?? 0}` : '');

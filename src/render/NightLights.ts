@@ -55,6 +55,11 @@ export class NightLights {
     this.group.add(this.headlight, this.headlight.target);
   }
 
+  /** Low preset: two real lamps instead of four (the glowing heads stay). */
+  setLow(low: boolean) {
+    this.pool.forEach((p, i) => (p.visible = !low || i < 2));
+  }
+
   /** Lamp head positions of the loaded chunks (call when chunks change). */
   setLamps(lamps: { x: number; y: number; z: number }[]) {
     this.lamps = lamps;
